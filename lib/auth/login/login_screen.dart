@@ -6,6 +6,9 @@ import '../../comercial/comercial_service.dart';
 import '../../direccion/direccion_home_screen.dart';
 import '../../home/home_screen.dart';
 import '../../jefe_planta/jefe_planta_home_screen.dart';
+import '../../laboratorio/laboratorio_home_screen.dart';
+import '../../produccion/produccion_home_screen.dart';
+import '../../produccion/produccion_service.dart';
 import '../../theme/app_colors.dart';
 import '../auth_service.dart';
 import '../recuperar_password/forgot_password_screen.dart';
@@ -22,6 +25,12 @@ Widget destinationForSession() {
     // Jefe de Planta. Checked after Dirección so a Dirección account that
     // also holds this permission keeps its own shell.
     return const JefePlantaHomeScreen();
+  } else if (AuthService.permisos.contains(permisoRegistrarPesaje)) {
+    // Produccion: botonera / informe pesadora.  Checked before Asesor so an
+    // account that holds both gets the plant-facing shell.
+    return const ProduccionHomeScreen();
+  } else if (AuthService.rol == rolLaboratorio) {
+    return const LaboratorioHomeScreen();
   } else if (AuthService.permisos.contains(permisoAdministrarAgenda)) {
     return const AsesorComercialHomeScreen();
   } else {

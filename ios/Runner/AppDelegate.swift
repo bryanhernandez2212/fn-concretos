@@ -15,7 +15,7 @@ import UIKit
     // in Google Cloud Console. The Navigation SDK is billed separately
     // from Maps SDK — check current pricing before relying on this in
     // production.
-    GMSServices.provideAPIKey("AIzaSyDp4VbFAq1b6Qc6KZgLnV1tc8kqWz1UFEg")
+    GMSServices.provideAPIKey("AIzaSyCjlro-_wR60nsRjMVg0BrvDI3KtjQLTEw")
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

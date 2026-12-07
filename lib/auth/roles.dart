@@ -52,6 +52,9 @@ const rolesConAppMovil = {'Operador de Olla', 'Operador de Bomba'};
 /// gets the "Turno de bombeo" tab.
 const rolOperadorBomba = 'Operador de Bomba';
 
+/// Quality / mix-design role routed to `LaboratorioHomeScreen`.
+const rolLaboratorio = 'Laboratorio';
+
 Rol? rolPorNombre(String? nombre) {
   for (final rol in catalogoRoles) {
     if (rol.nombre == nombre) return rol;

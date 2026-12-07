@@ -31,7 +31,7 @@ class RouteResult {
 /// can read off the map. `direccion/live_tracking/route_eta.dart`'s `RouteEtaTracker` is
 /// the throttled wrapper actually used by the live-tracking screens.
 class DirectionsService {
-  static const _apiKey = 'AIzaSyDp4VbFAq1b6Qc6KZgLnV1tc8kqWz1UFEg';
+  static const _apiKey = 'AIzaSyCjlro-_wR60nsRjMVg0BrvDI3KtjQLTEw';
 
   static Future<RouteResult?> rutaHacia({required LatLng origen, required LatLng destino}) async {
     final http.Response response;
