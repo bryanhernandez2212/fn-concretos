@@ -95,6 +95,31 @@ class RemisionResumen {
     this.metrosPendientesPedido,
   });
 
+  /// Copy with a new `estatus` — used to show an offline hito optimistically
+  /// before the server confirms it (see `offline/sincronizador_offline.dart`).
+  RemisionResumen conEstatus(String nuevoEstatus) => RemisionResumen(
+    id: id,
+    folioRemision: folioRemision,
+    estatus: nuevoEstatus,
+    conductorId: conductorId,
+    pedidoId: pedidoId,
+    vehiculoOllaId: vehiculoOllaId,
+    vehiculoBombaId: vehiculoBombaId,
+    vehiculoBombaNumeroUnidad: vehiculoBombaNumeroUnidad,
+    conductorBombaId: conductorBombaId,
+    ordenTrabajoBombeoId: ordenTrabajoBombeoId,
+    horaInicioBombeo: horaInicioBombeo,
+    metrosBombeados: metrosBombeados,
+    horaCarga: horaCarga,
+    horaSalida: horaSalida,
+    horaLlegadaObra: horaLlegadaObra,
+    horaEntrega: horaEntrega,
+    metrosSolicitados: metrosSolicitados,
+    metrosCargados: metrosCargados,
+    metrosAcumuladosPedido: metrosAcumuladosPedido,
+    metrosPendientesPedido: metrosPendientesPedido,
+  );
+
   factory RemisionResumen.fromJson(Map<String, dynamic> json) {
     return RemisionResumen(
       id: _parseInt(json['id']),

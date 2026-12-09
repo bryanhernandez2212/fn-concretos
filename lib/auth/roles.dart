@@ -36,6 +36,11 @@ const catalogoRoles = [
     nombre: 'Jefe de Planta',
     descripcion: 'App móvil de planta: programación de pedidos, ollas y solicitudes de compra',
   ),
+  Rol(
+    id: 10,
+    nombre: 'Jefe de Mantenimiento',
+    descripcion: 'Gestiona el mantenimiento: revisa check lists y atiende reportes de las unidades',
+  ),
 ];
 
 /// Roles this build has real mobile screens for. Both field operators ride
@@ -54,6 +59,12 @@ const rolOperadorBomba = 'Operador de Bomba';
 
 /// Quality / mix-design role routed to `LaboratorioHomeScreen`.
 const rolLaboratorio = 'Laboratorio';
+
+/// Maintenance manager role routed to `MantenimientoHomeScreen` (the review
+/// inbox). Routing gates on this exact name (plus its `mantenimiento.gestionar`
+/// permission), so an account holding the permission under a different role is
+/// not mistaken for the Jefe de Mantenimiento.
+const rolJefeMantenimiento = 'Jefe de Mantenimiento';
 
 Rol? rolPorNombre(String? nombre) {
   for (final rol in catalogoRoles) {

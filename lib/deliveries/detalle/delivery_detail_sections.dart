@@ -92,6 +92,57 @@ class RouteSection extends StatelessWidget {
   }
 }
 
+/// Shown above the hito stepper while hitos are queued on-device (offline) —
+/// they're sent automatically once connectivity returns. The server still
+/// stamps its own `hora*` on receipt, so a synced-later hito is recorded with
+/// the sync time, not the moment it was tapped.
+class SyncPendienteBanner extends StatelessWidget {
+  final int cantidad;
+  final Color borderColor;
+  final Color textColor;
+
+  const SyncPendienteBanner({
+    super.key,
+    required this.cantidad,
+    required this.borderColor,
+    required this.textColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: _accentYellow.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _accentYellow.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.cloud_upload_outlined,
+            size: 18,
+            color: _accentYellow,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              cantidad == 1
+                  ? '1 hito por sincronizar (sin conexión)'
+                  : '$cantidad hitos por sincronizar (sin conexión)',
+              style: TextStyle(
+                color: textColor,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Body of the "Avanzar hito de entrega" section once the Remisión detail has
 /// loaded: horarios card plus either the linear `HitoEntrega.secuencia`
 /// stepper (6 steps for a solo-bomba remisión, 7 otherwise) with its

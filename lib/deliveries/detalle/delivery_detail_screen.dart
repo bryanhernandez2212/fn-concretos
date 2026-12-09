@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../administracion/administracion_service.dart';
 import '../../auth/roles.dart';
 import '../../auth/auth_service.dart';
 import '../../comercial/comercial_service.dart';
+import '../../offline/cola_offline.dart';
+import '../../offline/sincronizador_offline.dart';
 import '../../operaciones/evidencia.dart';
 import '../../operaciones/operaciones_service.dart';
 import '../../operaciones/rastreo_gps.dart';
@@ -98,13 +102,54 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
   @override
   void initState() {
     super.initState();
+    ColaOffline.pendientes.addListener(_alCambiarCola);
+    SincronizadorOffline.cambios.addListener(_alSincronizar);
+
     final remisionId = widget.remision.remisionId;
     if (remisionId != null) {
       _detalleFuture = OperacionesService.remisionDetalle(remisionId);
       _firmasFuture = OperacionesService.firmasPorRemision(remisionId);
       _archivosFuture = OperacionesService.archivosPorRemision(remisionId);
       _rastreoFuture = RastreoGpsService.paraRemision(remisionId);
+      _seguirDetalle(_detalleFuture!);
+      // Try to flush anything a previous session left queued.
+      unawaited(SincronizadorOffline.drenar());
     }
+  }
+
+  @override
+  void dispose() {
+    ColaOffline.pendientes.removeListener(_alCambiarCola);
+    SincronizadorOffline.cambios.removeListener(_alSincronizar);
+    super.dispose();
+  }
+
+  /// Mirrors [future]'s result into [_detalleOverride] on success, leaving the
+  /// previous one in place on failure (so a refresh that fails while offline
+  /// doesn't blank out the hito state the screen was already showing).
+  void _seguirDetalle(Future<RemisionResumen?> future) {
+    unawaited(
+      future.then(
+        (detalle) {
+          if (mounted) setState(() => _detalleOverride = detalle);
+        },
+        onError: (Object _, StackTrace _) {},
+      ),
+    );
+  }
+
+  void _alCambiarCola() {
+    if (mounted) setState(() {});
+  }
+
+  /// Once a queued hito syncs, re-fetch the server state for this remisión —
+  /// the optimistic detail shown while offline is replaced by the real
+  /// (server-stamped) one.
+  void _alSincronizar() {
+    if (!mounted) return;
+    final remisionId = widget.remision.remisionId;
+    if (remisionId == null) return;
+    if (ColaOffline.hitosDe(remisionId).isEmpty) _refrescarDetalle();
   }
 
   void _refrescarFirmas() {
@@ -149,10 +194,11 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
   void _refrescarDetalle() {
     final remisionId = widget.remision.remisionId;
     if (remisionId == null || !mounted) return;
+    final future = OperacionesService.remisionDetalle(remisionId);
     setState(() {
-      _detalleOverride = null;
-      _detalleFuture = OperacionesService.remisionDetalle(remisionId);
+      _detalleFuture = future;
     });
+    _seguirDetalle(future);
   }
 
   /// Whether the remisión has genuinely reached [objetivo] or a later step
@@ -230,12 +276,23 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
 
     setState(() => _avanzando = true);
     try {
-      final detalle = await OperacionesService.avanzarHito(
+      final resultado = await SincronizadorOffline.avanzarHito(
         remisionId,
         next.backendValue,
         metrosBombeados: metrosBombeados,
       );
-      if (mounted) setState(() => _detalleOverride = detalle);
+      if (!mounted) return;
+      if (resultado.pendiente) {
+        // No connection: show the hito locally right away; the sync engine
+        // sends it as soon as the network is back.
+        setState(() => _detalleOverride = actual.conEstatus(next.backendValue));
+        AppSnack.info(
+          context,
+          'Sin conexión: el hito se enviará automáticamente',
+        );
+      } else {
+        setState(() => _detalleOverride = resultado.remision);
+      }
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
     } finally {
@@ -510,29 +567,41 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
                   textColor: textColor,
                 ),
                 const SizedBox(height: 14),
+                if (ColaOffline.hitosDe(remision.remisionId!).isNotEmpty) ...[
+                  SyncPendienteBanner(
+                    cantidad: ColaOffline.hitosDe(remision.remisionId!).length,
+                    borderColor: borderColor,
+                    textColor: textColor,
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 FutureBuilder<RemisionResumen?>(
                   future: _detalleFuture,
                   builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(20),
-                          child: CircularProgressIndicator(),
-                        ),
-                      );
-                    }
-                    if (snapshot.hasError) {
-                      final error = snapshot.error;
-                      return Text(
-                        error is AuthException
-                            ? error.message
-                            : 'No se pudo cargar el estatus de la remisión',
-                        style: TextStyle(color: mutedColor),
-                      );
-                    }
-
+                    // Prefer the latest known detail (kept across an offline
+                    // re-fetch) over the in-flight/errored one, so the stepper
+                    // stays usable while offline.
                     final detalle = _detalleOverride ?? snapshot.data;
-                    if (detalle == null) return const SizedBox.shrink();
+                    if (detalle == null) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(20),
+                            child: CircularProgressIndicator(),
+                          ),
+                        );
+                      }
+                      if (snapshot.hasError) {
+                        final error = snapshot.error;
+                        return Text(
+                          error is AuthException
+                              ? error.message
+                              : 'No se pudo cargar el estatus de la remisión',
+                          style: TextStyle(color: mutedColor),
+                        );
+                      }
+                      return const SizedBox.shrink();
+                    }
 
                     return HitoStepperSection(
                       detalle: detalle,

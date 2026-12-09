@@ -196,11 +196,6 @@ class ProfileHeaderCard extends StatelessWidget {
                       color: onCardText,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    puesto,
-                    style: TextStyle(fontSize: 13, color: onCardMuted),
-                  ),
                 ],
               ),
             ),
@@ -228,14 +223,19 @@ class SettingsValueText extends StatelessWidget {
   }
 }
 
-/// "Preferencias" group: notificaciones switch and the Apariencia tile.
-/// [onAppearanceTap] receives the trailing control's own context so the
-/// caller can anchor its overlay menu to it.
+/// "Preferencias" group: notificaciones switch, Apariencia tile and the
+/// mapa 2D/3D switch. [onAppearanceTap] receives the trailing control's own
+/// context so the caller can anchor its overlay menu to it.
 class PreferencesSettingsGroup extends StatelessWidget {
   final bool notificationsEnabled;
   final ValueChanged<bool> onNotificationsChanged;
   final String themeModeLabel;
   final ValueChanged<BuildContext> onAppearanceTap;
+
+  /// When true the map cameras use the tilted 3D perspective instead of the
+  /// flat top-down one (see `config/mapa_preferencias.dart`).
+  final bool mapaTresD;
+  final ValueChanged<bool> onMapaTresDChanged;
 
   const PreferencesSettingsGroup({
     super.key,
@@ -243,6 +243,8 @@ class PreferencesSettingsGroup extends StatelessWidget {
     required this.onNotificationsChanged,
     required this.themeModeLabel,
     required this.onAppearanceTap,
+    required this.mapaTresD,
+    required this.onMapaTresDChanged,
   });
 
   @override
@@ -288,6 +290,15 @@ class PreferencesSettingsGroup extends StatelessWidget {
             ),
           ),
         ),
+        SettingsTile(
+          icon: Icons.map_outlined,
+          iconColor: AppColors.accentFg(context),
+          title: 'Mapa en 3D',
+          trailing: Switch(
+            value: mapaTresD,
+            onChanged: onMapaTresDChanged,
+          ),
+        ),
       ],
     );
   }
@@ -297,7 +308,6 @@ class PreferencesSettingsGroup extends StatelessWidget {
 class PersonalDataSettingsGroup extends StatelessWidget {
   final String? usuario;
   final String? rol;
-  final String? correo;
   final String? puesto;
   final String? area;
   final String? telefono;
@@ -306,7 +316,6 @@ class PersonalDataSettingsGroup extends StatelessWidget {
     super.key,
     required this.usuario,
     required this.rol,
-    required this.correo,
     required this.puesto,
     required this.area,
     required this.telefono,
@@ -327,12 +336,6 @@ class PersonalDataSettingsGroup extends StatelessWidget {
           iconColor: AppColors.accentFg(context),
           title: 'Rol',
           trailing: SettingsValueText(rol ?? '—'),
-        ),
-        SettingsTile(
-          icon: Icons.mail_outline,
-          iconColor: AppColors.accentFg(context),
-          title: 'Correo',
-          trailing: SettingsValueText(correo ?? '—'),
         ),
         SettingsTile(
           icon: Icons.badge_outlined,

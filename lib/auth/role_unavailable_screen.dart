@@ -58,7 +58,7 @@ class RoleUnavailableScreen extends StatelessWidget {
                   const SizedBox(height: 16),
                 ],
                 Text(
-                  'Por ahora la app móvil solo tiene pantallas para Operador de Olla, Operador de Bomba y Dirección. Usa el sistema de escritorio para las funciones de tu rol.',
+                  'Por ahora la app móvil solo tiene pantallas para Operador de Olla, Operador de Bomba, Jefe de Mantenimiento y Dirección. Usa el sistema de escritorio para las funciones de tu rol.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13.5, color: mutedColor),
                 ),

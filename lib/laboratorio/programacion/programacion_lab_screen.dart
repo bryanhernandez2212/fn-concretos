@@ -163,6 +163,11 @@ class _ProgramacionLabScreenState extends State<ProgramacionLabScreen> {
                         label: 'Personal',
                         value: '${fila.personalRequerido} personas',
                       ),
+                    if (fila.claveArticulo != null)
+                      DatoRow(
+                        label: 'Clave de artículo',
+                        value: fila.claveArticulo!,
+                      ),
                   ],
                 ),
               ),

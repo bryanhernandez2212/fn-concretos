@@ -8,6 +8,7 @@ import '../main.dart';
 import '../auth/auth_service.dart';
 import '../auth/biometria/biometric_service.dart';
 import '../auth/login/login_screen.dart';
+import '../config/mapa_preferencias.dart';
 import '../operaciones/operaciones_service.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/bottom_nav_bar.dart';
@@ -258,6 +259,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               setState(() => _notificationsEnabled = value),
           themeModeLabel: _themeModeLabel(themeNotifier.value),
           onAppearanceTap: _showAppearanceMenu,
+          mapaTresD: mapaPerspectivaNotifier.value == MapaPerspectiva.tresD,
+          onMapaTresDChanged: (value) {
+            seleccionarMapaPerspectiva(
+              value ? MapaPerspectiva.tresD : MapaPerspectiva.normal,
+            );
+            setState(() {});
+          },
         ),
         const SizedBox(height: 20),
 
@@ -270,7 +278,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         PersonalDataSettingsGroup(
           usuario: AuthService.username,
           rol: AuthService.rol,
-          correo: AuthService.correo,
           puesto: _nombreOVacio(_empleado?.puestoNombre),
           area: _nombreOVacio(_empleado?.areaNombre),
           telefono: _nombreOVacio(_empleado?.telefono),

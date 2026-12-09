@@ -397,6 +397,10 @@ class PedidoPlanta {
   final String clienteNombre;
   final String obraNombre;
   final String? producto;
+
+  /// The first producto line's id, kept so Programación can resolve the
+  /// catálogo `clave` for the row.
+  final int? productoId;
   final double volumenM3;
   final DateTime? fechaSolicitada;
 
@@ -406,13 +410,16 @@ class PedidoPlanta {
     required this.clienteNombre,
     required this.obraNombre,
     this.producto,
+    this.productoId,
     required this.volumenM3,
     this.fechaSolicitada,
   });
 
   factory PedidoPlanta.desdePedido(Pedido p) {
-    final productos = p.productos
+    final lineasProducto = p.productos
         .where((i) => (i.tipoLinea ?? 'producto') == 'producto')
+        .toList();
+    final productos = lineasProducto
         .map((i) => i.descripcion)
         .whereType<String>()
         .where((d) => d.trim().isNotEmpty)
@@ -423,6 +430,9 @@ class PedidoPlanta {
       clienteNombre: p.clienteNombre,
       obraNombre: p.obraNombre,
       producto: productos.isEmpty ? null : productos.join(' · '),
+      productoId: lineasProducto.isEmpty
+          ? null
+          : lineasProducto.first.productoId,
       volumenM3: p.volumenSolicitadoM3,
       fechaSolicitada: DateTime.tryParse(p.fechaProgramada ?? ''),
     );
@@ -448,6 +458,11 @@ class ProgramacionPedido {
   final int? pedidoId;
   final int? cotizacionId;
   final PedidoPlanta pedido;
+
+  /// The catálogo producto's `clave` for this row's pedido, resolved by
+  /// [JefePlantaService.programacion] (the programación row doesn't carry it).
+  /// Null when the pedido has no producto line or the lookup failed.
+  final String? claveArticulo;
   final int? plantaId;
   final DateTime fechaProgramada;
 
@@ -466,14 +481,16 @@ class ProgramacionPedido {
     required this.fechaProgramada,
     this.horaArranque,
     this.dosificadorId,
+    this.claveArticulo,
     this.personalRequerido,
     required this.estatus,
   });
 
   factory ProgramacionPedido.fromJson(
     Map<String, dynamic> json,
-    PedidoPlanta pedido,
-  ) {
+    PedidoPlanta pedido, {
+    String? claveArticulo,
+  }) {
     final hora = _texto(json['horaArranque']);
     return ProgramacionPedido(
       id: (json['id'] as num).toInt(),
@@ -489,6 +506,7 @@ class ProgramacionPedido {
           : hora.substring(0, 5),
       dosificadorId: (json['dosificadorId'] as num?)?.toInt(),
       personalRequerido: (json['personalRequerido'] as num?)?.toInt(),
+      claveArticulo: claveArticulo,
       estatus: (_texto(json['estatus']) ?? '').toLowerCase(),
     );
   }
@@ -839,6 +857,7 @@ class JefePlantaService {
     final pedidos = await _pedidosPorId(
       filas.map((f) => (f['pedidoId'] as num?)?.toInt()).whereType<int>(),
     );
+    final claves = await _clavesDePedidos(pedidos.values);
     final lista =
         filas.map((f) {
           final pedidoId = (f['pedidoId'] as num?)?.toInt();
@@ -848,7 +867,11 @@ class JefePlantaService {
                 pedidoId: pedidoId,
                 cotizacionId: (f['cotizacionId'] as num?)?.toInt(),
               );
-          return ProgramacionPedido.fromJson(f, pedido);
+          return ProgramacionPedido.fromJson(
+            f,
+            pedido,
+            claveArticulo: claves[pedido.productoId],
+          );
         }).toList()..sort(
           (a, b) => (a.horaArranque ?? '99').compareTo(b.horaArranque ?? '99'),
         );
@@ -870,6 +893,25 @@ class JefePlantaService {
       }),
     );
     return mapa;
+  }
+
+  /// Resolves each pedido's productoId → catálogo `clave`, best-effort: a
+  /// failed lookup just leaves the row without the clave de artículo.
+  static Future<Map<int, String>> _clavesDePedidos(
+    Iterable<PedidoPlanta> pedidos,
+  ) async {
+    final ids = pedidos.map((p) => p.productoId).whereType<int>().toSet();
+    if (ids.isEmpty) return const {};
+    final claves = <int, String>{};
+    await Future.wait(
+      ids.map((id) async {
+        try {
+          final clave = (await CatalogoService.producto(id)).clave;
+          if (clave != null && clave.trim().isNotEmpty) claves[id] = clave;
+        } catch (_) {}
+      }),
+    );
+    return claves;
   }
 
   /// Active dosificadores (administración `GET /dosificadores`), by name.

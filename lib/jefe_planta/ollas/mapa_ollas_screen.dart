@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_navigation_flutter/google_navigation_flutter.dart';
 import '../../auth/auth_service.dart';
+import '../../config/mapa_preferencias.dart';
 import '../../direccion/live_tracking/vehicle_marker_icon.dart';
 import '../../theme/app_colors.dart';
 import '../jefe_planta_service.dart';
@@ -300,6 +301,7 @@ class _MapaOllasScreenState extends State<MapaOllasScreen> {
             initialCameraPosition: CameraPosition(
               target: _latLng(primera),
               zoom: 12,
+              tilt: mapaTiltActual,
             ),
             initialMapColorScheme: isDark
                 ? MapColorScheme.dark

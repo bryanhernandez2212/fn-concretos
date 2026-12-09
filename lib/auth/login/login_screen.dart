@@ -7,9 +7,12 @@ import '../../direccion/direccion_home_screen.dart';
 import '../../home/home_screen.dart';
 import '../../jefe_planta/jefe_planta_home_screen.dart';
 import '../../laboratorio/laboratorio_home_screen.dart';
+import '../../mantenimiento/mantenimiento_home_screen.dart';
+import '../../mantenimiento/mantenimiento_service.dart';
 import '../../produccion/produccion_home_screen.dart';
 import '../../produccion/produccion_service.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/connectivity_banner.dart';
 import '../auth_service.dart';
 import '../recuperar_password/forgot_password_screen.dart';
 import 'mfa_verification_dialog.dart';
@@ -19,6 +22,12 @@ import '../roles.dart';
 Widget destinationForSession() {
   if (rolesConAppMovil.contains(AuthService.rol)) {
     return const HomeScreen();
+  } else if (AuthService.rol == rolJefeMantenimiento &&
+      AuthService.permisos.contains(permisoGestionarMantenimiento)) {
+    // Jefe de Mantenimiento: review inbox for check lists and reports. The
+    // role name is required on top of `mantenimiento.gestionar`, so another
+    // role that happens to hold that permission is not mistaken for the Jefe.
+    return const MantenimientoHomeScreen();
   } else if (AuthService.permisos.contains(permisoAutorizarCredito)) {
     return const DireccionHomeScreen();
   } else if (AuthService.permisos.contains(permisoAutorizarLogistica)) {
@@ -143,6 +152,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                       ),
                     ),
+                  ),
+                ),
+                const Positioned(
+                  top: 8,
+                  right: 16,
+                  child: SafeArea(
+                    bottom: false,
+                    child: ConnectivityStatusPill(onDarkBackground: true),
                   ),
                 ),
               ],
@@ -485,6 +502,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
+                SizedBox(height: 10.0),
                 Center(
                   child: Link(
                     uri: Uri.parse("https://solucionesws.com"),
@@ -510,7 +528,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 4.0),
                             Container(
                               height: 1.5,
-                              width: 180.0,
+                              width: 130.0,
                               color: Colors.orange,
                             ),
                           ],

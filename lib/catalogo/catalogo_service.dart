@@ -37,6 +37,13 @@ class CatalogoService {
         .toList();
   }
 
+  /// `GET /productos/{id}` — the "clave de artículo" lives on the catálogo
+  /// producto, not on the programación row, so Programación resolves it here.
+  static Future<Producto> producto(int id) async {
+    final data = await _get('/productos/$id');
+    return Producto.fromJson(data as Map<String, dynamic>);
+  }
+
   /// A producto's precio can vary per planta — [plantaId] narrows to the one
   /// the cotización is being built for.
   static Future<List<Precio>> preciosProducto(

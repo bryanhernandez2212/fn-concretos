@@ -312,7 +312,7 @@ class OperacionesService {
           )
           .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuthException('No se pudo subir el archivo');
@@ -507,7 +507,7 @@ class OperacionesService {
           .get(Uri.parse('$_baseUrl$path'), headers: headers)
           .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }
@@ -524,7 +524,7 @@ class OperacionesService {
           )
           .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }
@@ -541,7 +541,7 @@ class OperacionesService {
           )
           .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }
@@ -559,7 +559,10 @@ class OperacionesService {
       final message = data is Map<String, dynamic>
           ? data['message'] as String?
           : null;
-      throw AuthException(message ?? 'Ocurrió un error inesperado');
+      throw AuthException(
+        message ?? 'Ocurrió un error inesperado',
+        statusCode: response.statusCode,
+      );
     }
     return data;
   }

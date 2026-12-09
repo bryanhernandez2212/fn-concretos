@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:google_navigation_flutter/google_navigation_flutter.dart';
 import '../../auth/auth_service.dart';
+import '../../config/mapa_preferencias.dart';
+import '../../offline/sincronizador_offline.dart';
 import '../../operaciones/operaciones_service.dart';
 import '../../operaciones/rastreo_gps.dart';
 import '../../theme/app_colors.dart';
@@ -199,7 +201,9 @@ class _RouteNavigationScreenState extends State<RouteNavigationScreen> {
     // on later. Confirmed on a real device: without this, none of the
     // turn-by-turn banner/footer/speedometer ever appeared.
     await _viewController?.setNavigationUIEnabled(true);
-    await _viewController?.followMyLocation(CameraPerspective.tilted);
+    // Perspective comes from the user's profile preference (2D/3D) instead of
+    // the SDK's hardcoded tilted default.
+    await _viewController?.followMyLocation(mapaCameraPerspectiveActual);
     // Re-applied here too (already set in onViewCreated) — confirmed by a
     // real device screenshot that neither the speedometer nor the ETA
     // footer show up once guidance is actually running, so something about
@@ -294,13 +298,17 @@ class _RouteNavigationScreenState extends State<RouteNavigationScreen> {
   /// "hora de salida") and the SDK's own arrival geofence firing (`enObra`
   /// — "hora de llegada"). Unlike GPS pings this isn't repeated, so a
   /// failure is surfaced instead of silently retried.
+  ///
+  /// Goes through [SincronizadorOffline] so a hito fired while the device is
+  /// offline (tunnel, dead zone en ruta) is queued on-device and replayed
+  /// automatically once connectivity returns, rather than being lost.
   Future<void> _registrarHito(HitoEntrega hito) async {
     final remisionId = widget.remision.remisionId;
     if (remisionId == null ||
         !AuthService.permisos.contains(permisoOperarRemisiones))
       return;
     try {
-      await OperacionesService.avanzarHito(remisionId, hito.backendValue);
+      await SincronizadorOffline.avanzarHito(remisionId, hito.backendValue);
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
     } catch (_) {}

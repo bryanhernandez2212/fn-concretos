@@ -315,6 +315,13 @@ class ProgramacionTimelineItem extends StatelessWidget {
                                             mutedColor: mutedColor,
                                             textColor: textColor,
                                           ),
+                                        if (fila.claveArticulo != null)
+                                          InfoPill(
+                                            icon: Icons.tag,
+                                            text: fila.claveArticulo!,
+                                            mutedColor: mutedColor,
+                                            textColor: textColor,
+                                          ),
                                       ],
                                     ),
                                   ],

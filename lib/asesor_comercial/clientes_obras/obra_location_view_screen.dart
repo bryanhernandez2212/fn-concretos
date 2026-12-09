@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_navigation_flutter/google_navigation_flutter.dart';
+import '../../config/mapa_preferencias.dart';
 import '../../comercial/pedido.dart';
 
 /// Full-screen, interactive (pan/zoom left on) read-only view of an obra's
@@ -27,7 +28,11 @@ class ObraLocationViewScreen extends StatelessWidget {
         elevation: 0,
       ),
       body: GoogleMapsMapView(
-        initialCameraPosition: CameraPosition(target: posicion, zoom: 17),
+        initialCameraPosition: CameraPosition(
+          target: posicion,
+          zoom: 17,
+          tilt: mapaTiltActual,
+        ),
         initialMapColorScheme: isDark ? MapColorScheme.dark : MapColorScheme.light,
         onViewCreated: (controller) {
           controller.addMarkers([MarkerOptions(position: posicion)]);

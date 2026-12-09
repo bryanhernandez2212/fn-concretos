@@ -1,6 +1,7 @@
 class Producto {
   final int id;
   final String nombre;
+  final String? clave;
   final String? categoria;
   final String? resistencia;
   final String? revenimiento;
@@ -10,6 +11,7 @@ class Producto {
   const Producto({
     required this.id,
     required this.nombre,
+    this.clave,
     this.categoria,
     this.resistencia,
     this.revenimiento,
@@ -21,6 +23,7 @@ class Producto {
     return Producto(
       id: (json['id'] as num).toInt(),
       nombre: json['nombre'] as String? ?? 'Producto sin nombre',
+      clave: json['clave'] as String?,
       categoria: json['categoria'] as String?,
       resistencia: json['resistencia'] as String?,
       revenimiento: json['revenimiento'] as String?,
