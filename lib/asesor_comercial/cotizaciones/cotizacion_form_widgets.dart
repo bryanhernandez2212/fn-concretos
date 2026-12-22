@@ -155,14 +155,16 @@ String formatoPorcentaje(double valor) => valor == valor.roundToDouble()
 /// (shown in `CotizacionDetailScreen` after saving) is authoritative. A
 /// `producto` línea is precio × volumen; `bombeo`/`servicio` are typically
 /// a flat fee, so just precio.
+///
+/// The per-partida descuento only ever applies to the producto/concreto price
+/// (business rule) — bombeo, servicio, mínimo de vacío y mínimo de bombeo go
+/// at full price.
 double importeEstimado(PartidaControllers item) {
   final precio = double.tryParse(item.precio.text.trim()) ?? 0;
+  if (item.tipoLinea != tipoLineaProducto) return precio;
   final desc = double.tryParse(item.descuentoLinea.text.trim()) ?? 0;
-  final precioConDesc = precio * (1 - (desc / 100));
-  
-  if (item.tipoLinea != tipoLineaProducto) return precioConDesc;
   final volumen = double.tryParse(item.volumen.text.trim()) ?? 0;
-  return precioConDesc * volumen;
+  return precio * (1 - (desc / 100)) * volumen;
 }
 
 double sumaPorTipo(List<PartidaControllers> items, String tipoLinea) =>
@@ -206,6 +208,14 @@ class PartidaCard extends StatefulWidget {
   final Color borderColor;
   final Color fillColor;
 
+  /// El descuento global y los de partida son excluyentes: con uno global
+  /// puesto, el campo por partida queda bloqueado.
+  final bool descuentoGlobalActivo;
+
+  /// Rango aceptado (ej. `0 – 5`), según `requiereFactura`, mostrado como
+  /// ayuda bajo el campo.
+  final String rangoDescuento;
+
   const PartidaCard({
     super.key,
     required this.index,
@@ -219,6 +229,8 @@ class PartidaCard extends StatefulWidget {
     required this.cardColor,
     required this.borderColor,
     required this.fillColor,
+    this.descuentoGlobalActivo = false,
+    this.rangoDescuento = '',
   });
 
   @override
@@ -255,7 +267,7 @@ class _PartidaCardState extends State<PartidaCard> {
       final vol = item.volumen.text.trim();
       if (vol.isNotEmpty) tituloResumen += ' - $vol m³';
       final descLinea = double.tryParse(item.descuentoLinea.text.trim()) ?? 0;
-      if (descLinea > 0) {
+      if (descLinea > 0 && item.tipoLinea == tipoLineaProducto) {
         tituloResumen += ' · -${formatoPorcentaje(descLinea)}%';
       }
     }
@@ -461,24 +473,33 @@ class _PartidaCardState extends State<PartidaCard> {
                   ),
                   const SizedBox(height: 16),
                   
-                  TextField(
-                    controller: item.descuentoLinea,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: TextStyle(color: textColor, fontWeight: FontWeight.w700),
-                    onChanged: (_) => widget.onChanged(),
-                    decoration: cotizacionFieldDecoration('0', mutedColor, fillColor).copyWith(
-                      labelText: 'Descuento de partida (%)',
-                      labelStyle: TextStyle(color: AppColors.accentFg(context), fontSize: 13, fontWeight: FontWeight.w600),
-                      floatingLabelBehavior: FloatingLabelBehavior.always,
-                      prefixIcon: Icon(Icons.percent_outlined, color: AppColors.accentFg(context), size: 18),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  // El descuento por partida aplica solo al producto/concreto —
+                  // bombeo y servicios van a precio completo, así que no se
+                  // ofrece el campo en esas líneas.
+                  if (item.tipoLinea == tipoLineaProducto) ...[
+                    TextField(
+                      controller: item.descuentoLinea,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      enabled: !widget.descuentoGlobalActivo,
+                      style: TextStyle(color: textColor, fontWeight: FontWeight.w700),
+                      onChanged: (_) => widget.onChanged(),
+                      decoration: cotizacionFieldDecoration('0', mutedColor, fillColor).copyWith(
+                        labelText: 'Descuento de partida (%)',
+                        labelStyle: TextStyle(color: AppColors.accentFg(context), fontSize: 13, fontWeight: FontWeight.w600),
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
+                        prefixIcon: Icon(Icons.percent_outlined, color: AppColors.accentFg(context), size: 18),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Solo aplica a esta partida: cada producto puede llevar un % distinto.',
-                    style: TextStyle(fontSize: 11.5, color: mutedColor, fontStyle: FontStyle.italic),
-                  ),
+                    const SizedBox(height: 6),
+                    Text(
+                      widget.descuentoGlobalActivo
+                          ? 'Bloqueado: quita el descuento global para usar descuentos por partida.'
+                          : 'Solo aplica al precio del producto; no afecta bombeo ni mínimos.'
+                              '${widget.rangoDescuento.isEmpty ? '' : ' Permitido: ${widget.rangoDescuento}.'}',
+                      style: TextStyle(fontSize: 11.5, color: mutedColor, fontStyle: FontStyle.italic),
+                    ),
+                  ],
                 ],
               ),
             ),

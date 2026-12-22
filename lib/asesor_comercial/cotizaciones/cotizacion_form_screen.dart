@@ -368,19 +368,34 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
 
   /// Per-partida discounts (only the ones above 0) so the Resumen can list them
   /// — the global discount row alone would hide what was applied per producto.
+  /// Only `producto` líneas can carry one: the discount applies to the
+  /// producto/concreto price, never to bombeo/servicio/mínimos.
   List<DescuentoLineaResumen> _descuentosPorLinea() {
     final lista = <DescuentoLineaResumen>[];
     for (var i = 0; i < _items.length; i++) {
       final item = _items[i];
+      if (item.tipoLinea != tipoLineaProducto) continue;
       final pct = double.tryParse(item.descuentoLinea.text.trim()) ?? 0;
       if (pct <= 0) continue;
-      final etiqueta = item.tipoLinea == tipoLineaProducto
-          ? (_productoConId(item.productoId)?.nombre ?? 'Producto #${item.productoId ?? i + 1}')
-          : tipoLineaLabel(item.tipoLinea);
+      final etiqueta = _productoConId(item.productoId)?.nombre ??
+          'Producto #${item.productoId ?? i + 1}';
       lista.add(DescuentoLineaResumen(etiqueta: etiqueta, porcentaje: pct));
     }
     return lista;
   }
+
+  /// El backend no admite los dos tipos de descuento a la vez: o el global, o
+  /// los de partida.
+  bool get _hayDescuentoLinea => _descuentosPorLinea().isNotEmpty;
+
+  bool get _hayDescuentoGlobal =>
+      (double.tryParse(_descuentoController.text.trim()) ?? 0) > 0;
+
+  /// Rango aceptado por el descuento (global y por partida), según si la
+  /// cotización requiere factura: sin factura 0 %–5 %, con factura 8 %–11 %.
+  String get _rangoDescuentoTexto =>
+      '${descuentoMinimoPct(requiereFactura: _requiereFactura).toInt()}% a '
+      '${descuentoMaximoPct(requiereFactura: _requiereFactura).toInt()}%';
 
   Future<void> _onProductoSeleccionado(
     PartidaControllers item,
@@ -639,16 +654,37 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
       return;
     }
 
+    // Descuentos: el global y los de partida son excluyentes, y el rango
+    // permitido depende de si la cotización requiere factura (sin factura
+    // 0 %–5 %, con factura 8 %–11 %). 0 (o vacío) equivale a sin descuento.
+    final minPct = descuentoMinimoPct(requiereFactura: _requiereFactura);
+    final maxPct = descuentoMaximoPct(requiereFactura: _requiereFactura);
+    final rangoTexto =
+        '${minPct.toInt()}% a ${maxPct.toInt()}% ${_requiereFactura ? 'con' : 'sin'} factura';
+    bool fueraDeRango(double pct) =>
+        pct < 0 || (pct > 0 && (pct < minPct || pct > maxPct));
+
     final descuentoTexto = _descuentoController.text.trim();
-    if (descuentoTexto.isNotEmpty) {
-      final descuento = double.tryParse(descuentoTexto);
-      if (descuento == null ||
-          descuento < descuentoMinimoPct ||
-          descuento > descuentoMaximoPct) {
-        AppSnack.error(
-          context,
-          'El descuento debe ser un número de ${descuentoMinimoPct.toInt()} a ${descuentoMaximoPct.toInt()}',
-        );
+    final descuentoGlobal = descuentoTexto.isEmpty
+        ? null
+        : double.tryParse(descuentoTexto);
+    if (descuentoGlobal != null && fueraDeRango(descuentoGlobal)) {
+      AppSnack.error(context, 'El descuento global debe ser de $rangoTexto');
+      return;
+    }
+    if (descuentoGlobal != null && descuentoGlobal > 0 && _hayDescuentoLinea) {
+      AppSnack.error(
+        context,
+        'Usa el descuento global o los descuentos por partida, pero no ambos',
+      );
+      return;
+    }
+    for (final item in _items) {
+      final texto = item.descuentoLinea.text.trim();
+      if (texto.isEmpty) continue;
+      final pct = double.tryParse(texto);
+      if (pct == null || fueraDeRango(pct)) {
+        AppSnack.error(context, 'El descuento de partida debe ser de $rangoTexto');
         return;
       }
     }
@@ -1340,6 +1376,8 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
                       cardColor: cardColor,
                       borderColor: borderColor,
                       fillColor: fillColor,
+                      descuentoGlobalActivo: _hayDescuentoGlobal,
+                      rangoDescuento: _rangoDescuentoTexto,
                     ),
                     const SizedBox(height: 12),
                   ],
@@ -1369,6 +1407,7 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
+                    enabled: !_hayDescuentoLinea,
                     style: TextStyle(color: textColor),
                     onChanged: (_) => setState(() {}),
                     decoration: cotizacionFieldDecoration(
@@ -1379,7 +1418,11 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Si aplicas descuento, debe ser de ${descuentoMinimoPct.toInt()}% a ${descuentoMaximoPct.toInt()}%.',
+                    _hayDescuentoLinea
+                        ? 'Bloqueado: quita los descuentos por partida para usar el descuento global.'
+                        : 'O el global o los de partida, nunca ambos. Sin factura ${_rangoDescuentoTexto}; con factura '
+                              '${descuentoMinimoPct(requiereFactura: true).toInt()}% a ${descuentoMaximoPct(requiereFactura: true).toInt()}%. '
+                              'Solo aplica al precio del producto/concreto.',
                     style: TextStyle(fontSize: 11.5, color: mutedColor),
                   ),
                   const SizedBox(height: 8),
