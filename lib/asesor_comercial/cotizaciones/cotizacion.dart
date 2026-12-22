@@ -54,11 +54,16 @@ const tipoServicioOpciones = {'directo': 'Directo', 'bomba': 'Bomba'};
 
 String tipoServicioLabel(String? tipoServicio) => tipoServicioOpciones[tipoServicio] ?? tipoServicio ?? '';
 
-/// Descuento global range the form accepts (percent, inclusive) when a
-/// descuento is entered at all. Client-side check only; the backend still
-/// enforces its own limit.
-const descuentoMinimoPct = 5.0;
-const descuentoMaximoPct = 10.0;
+/// Descuento ranges (percent, inclusive) the form accepts — the backend's rule
+/// is *either* a global discount *or* per-partida ones, never both, and the
+/// allowed range depends on whether the cotización requires factura. Both apply
+/// only to the producto/concreto price, never to bombeo, mínimo de vacío or
+/// mínimo de bombeo. Client-side check only; the backend enforces its own limit.
+double descuentoMinimoPct({required bool requiereFactura}) =>
+    requiereFactura ? 8.0 : 0.0;
+
+double descuentoMaximoPct({required bool requiereFactura}) =>
+    requiereFactura ? 11.0 : 5.0;
 
 /// Mirrors `CotizacionItemResponse` from `comercial-service` — one línea
 /// (partida) of a Cotizacion. The backend requires at least one of these per
