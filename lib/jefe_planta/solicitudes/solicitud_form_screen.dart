@@ -149,6 +149,14 @@ class _SolicitudFormScreenState extends State<SolicitudFormScreen> {
         cotizacionAdjuntaUrl: cotizacionUrl,
       );
       if (!mounted) return;
+      if (creada == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        Navigator.of(context).pop(true);
+        return;
+      }
       AppSnack.success(context, 'Solicitud SC-${creada.id} enviada');
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {

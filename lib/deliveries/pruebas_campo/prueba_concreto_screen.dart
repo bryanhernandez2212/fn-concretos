@@ -64,7 +64,7 @@ class _PruebaConcretoScreenState extends State<PruebaConcretoScreen> {
 
     setState(() => _enviando = true);
     try {
-      await OperacionesService.registrarPruebaConcreto(
+      final enviado = await OperacionesService.registrarPruebaConcreto(
         remisionId: remisionId,
         pedidoId: widget.remision.pedidoId,
         clienteId: widget.remision.clienteId,
@@ -76,6 +76,13 @@ class _PruebaConcretoScreenState extends State<PruebaConcretoScreen> {
         observaciones: _observacionesController.text.trim(),
       );
       if (!mounted) return;
+      if (!enviado) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       AppSnack.success(context, 'Prueba de concreto fresco registrada');
       Navigator.of(context).pop();
     } on AuthException catch (e) {

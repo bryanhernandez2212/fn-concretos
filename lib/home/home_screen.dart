@@ -20,8 +20,9 @@ class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   bool _navCompact = false;
 
-  /// Operador de Bomba also gets the "Turno de bombeo" tab.
-  final bool _esBomba = AuthService.rol == rolOperadorBomba;
+  /// Bomba operators (bomba-only or combined bomba-and-olla) also get the
+  /// "Turno de bombeo" tab.
+  final bool _esBomba = esOperadorDeBomba(AuthService.rol);
 
   late final List<Widget> _pages = [
     const DeliveriesScreen(),

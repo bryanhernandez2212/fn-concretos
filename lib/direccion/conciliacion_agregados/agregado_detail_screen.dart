@@ -106,13 +106,13 @@ class _AgregadoDetailScreenState extends State<AgregadoDetailScreen> {
 
     setState(() => _enviando = true);
     try {
-      if (_esNuevo) {
-        await _crear(nombre);
-      } else {
-        await _actualizar(nombre);
-      }
+      final enviadoAhora = _esNuevo ? await _crear(nombre) : await _actualizar(nombre);
       if (!mounted) return;
-      AppSnack.success(context, _esNuevo ? 'Registrado correctamente' : 'Actualizado correctamente');
+      if (enviadoAhora) {
+        AppSnack.success(context, _esNuevo ? 'Registrado correctamente' : 'Actualizado correctamente');
+      } else {
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+      }
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       if (!mounted) return;
@@ -121,58 +121,58 @@ class _AgregadoDetailScreenState extends State<AgregadoDetailScreen> {
     }
   }
 
-  Future<void> _crear(String nombre) async {
+  Future<bool> _crear(String nombre) async {
     switch (widget.tipo) {
       case TipoAgregado.material:
-        await CatalogoService.crearMaterial(
-          nombre: nombre,
-          unidad: _unidadCtrl.text.trim(),
-          descripcion: _descripcionCtrl.text.trim(),
-        );
-        break;
+        return await CatalogoService.crearMaterial(
+              nombre: nombre,
+              unidad: _unidadCtrl.text.trim(),
+              descripcion: _descripcionCtrl.text.trim(),
+            ) !=
+            null;
       case TipoAgregado.insumo:
-        await CatalogoService.crearInsumo(
-          nombre: nombre,
-          unidad: _unidadCtrl.text.trim(),
-          categoria: _categoriaCtrl.text.trim(),
-          descripcion: _descripcionCtrl.text.trim(),
-        );
-        break;
+        return await CatalogoService.crearInsumo(
+              nombre: nombre,
+              unidad: _unidadCtrl.text.trim(),
+              categoria: _categoriaCtrl.text.trim(),
+              descripcion: _descripcionCtrl.text.trim(),
+            ) !=
+            null;
       case TipoAgregado.servicio:
-        await CatalogoService.crearServicio(
-          nombre: nombre,
-          descripcion: _descripcionCtrl.text.trim(),
-        );
-        break;
+        return await CatalogoService.crearServicio(
+              nombre: nombre,
+              descripcion: _descripcionCtrl.text.trim(),
+            ) !=
+            null;
     }
   }
 
-  Future<void> _actualizar(String nombre) async {
+  Future<bool> _actualizar(String nombre) async {
     switch (widget.tipo) {
       case TipoAgregado.material:
-        await CatalogoService.actualizarMaterial(
-          widget.id!,
-          nombre: nombre,
-          unidad: _unidadCtrl.text.trim(),
-          descripcion: _descripcionCtrl.text.trim(),
-        );
-        break;
+        return await CatalogoService.actualizarMaterial(
+              widget.id!,
+              nombre: nombre,
+              unidad: _unidadCtrl.text.trim(),
+              descripcion: _descripcionCtrl.text.trim(),
+            ) !=
+            null;
       case TipoAgregado.insumo:
-        await CatalogoService.actualizarInsumo(
-          widget.id!,
-          nombre: nombre,
-          unidad: _unidadCtrl.text.trim(),
-          categoria: _categoriaCtrl.text.trim(),
-          descripcion: _descripcionCtrl.text.trim(),
-        );
-        break;
+        return await CatalogoService.actualizarInsumo(
+              widget.id!,
+              nombre: nombre,
+              unidad: _unidadCtrl.text.trim(),
+              categoria: _categoriaCtrl.text.trim(),
+              descripcion: _descripcionCtrl.text.trim(),
+            ) !=
+            null;
       case TipoAgregado.servicio:
-        await CatalogoService.actualizarServicio(
-          widget.id!,
-          nombre: nombre,
-          descripcion: _descripcionCtrl.text.trim(),
-        );
-        break;
+        return await CatalogoService.actualizarServicio(
+              widget.id!,
+              nombre: nombre,
+              descripcion: _descripcionCtrl.text.trim(),
+            ) !=
+            null;
     }
   }
 

@@ -6,6 +6,7 @@ import '../../operaciones/remision_tracking.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/app_feedback.dart';
 import '../../widgets/field_group.dart';
+import 'firma_captura_screen.dart';
 import 'turno_bombeo_widgets.dart';
 
 /// Closes the open turno: horómetro fin, precio por m³, recibo and the
@@ -35,6 +36,9 @@ class _CerrarTurnoScreenState extends State<CerrarTurnoScreen> {
   final _observaciones = TextEditingController();
   bool _tieneRecibo = false;
   bool _enviando = false;
+  String? _auxiliarFirmaUrl;
+  String? _operadorFirmaUrl;
+  String? _encargadoObraFirmaUrl;
 
   @override
   void dispose() {
@@ -107,9 +111,19 @@ class _CerrarTurnoScreenState extends State<CerrarTurnoScreen> {
         importeRecibo: _tieneRecibo ? leerNumero(_importe) : null,
         folioRecibo: _tieneRecibo ? leerTexto(_folioRecibo) : null,
         encargadoObraNombre: leerTexto(_encargado),
+        auxiliarFirmaUrl: _auxiliarFirmaUrl,
+        operadorFirmaUrl: _operadorFirmaUrl,
+        encargadoObraFirmaUrl: _encargadoObraFirmaUrl,
         observaciones: leerTexto(_observaciones),
       );
       if (!mounted) return;
+      if (cerrado == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       final volumen = cerrado.volumenPorCobrar;
       AppSnack.success(
         context,
@@ -155,6 +169,63 @@ class _CerrarTurnoScreenState extends State<CerrarTurnoScreen> {
           prefixIcon: prefixIcon,
         ),
         validator: validator ?? (numerico ? validarNumeroOpcional : null),
+      ),
+    );
+  }
+
+  /// Opens [FirmaCapturaScreen] and stores the returned `publicUrl` on the
+  /// field selected by `asignar`.
+  Future<void> _capturarFirma(
+    String titulo,
+    void Function(String url) asignar,
+  ) async {
+    final url = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (context) => FirmaCapturaScreen(titulo: titulo),
+      ),
+    );
+    if (url != null && mounted) setState(() => asignar(url));
+  }
+
+  Widget _campoFirma(
+    String label,
+    String? url,
+    VoidCallback onCapturar,
+    VoidCallback onLimpiar,
+  ) {
+    final textColor = AppColors.text(context);
+    final mutedColor = AppColors.mutedText(context);
+    final tiene = url != null && url.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Icon(
+            tiene ? Icons.check_circle : Icons.draw_outlined,
+            size: 18,
+            color: tiene ? AppColors.success : mutedColor,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              tiene ? '$label · capturada' : label,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: textColor,
+              ),
+            ),
+          ),
+          if (tiene)
+            TextButton(
+              onPressed: onLimpiar,
+              child: const Text('Quitar'),
+            ),
+          TextButton(
+            onPressed: onCapturar,
+            child: Text(tiene ? 'Volver a firmar' : 'Firmar'),
+          ),
+        ],
       ),
     );
   }
@@ -248,6 +319,42 @@ class _CerrarTurnoScreenState extends State<CerrarTurnoScreen> {
               prefixIcon: const Icon(Icons.attach_money),
             ),
             _campo(_encargado, 'Encargado de obra'),
+            const SizedBox(height: 8),
+            Text(
+              'Firmas (opcional)',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: textColor,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _campoFirma(
+              'Firma del operador',
+              _operadorFirmaUrl,
+              () => _capturarFirma(
+                'Firma del operador',
+                (url) => _operadorFirmaUrl = url,
+              ),
+              () => setState(() => _operadorFirmaUrl = null),
+            ),
+            _campoFirma(
+              'Firma del auxiliar',
+              _auxiliarFirmaUrl,
+              () => _capturarFirma(
+                'Firma del auxiliar',
+                (url) => _auxiliarFirmaUrl = url,
+              ),
+              () => setState(() => _auxiliarFirmaUrl = null),
+            ),
+            _campoFirma(
+              'Firma del encargado de obra',
+              _encargadoObraFirmaUrl,
+              () => _capturarFirma(
+                'Firma del encargado de obra',
+                (url) => _encargadoObraFirmaUrl = url,
+              ),
+              () => setState(() => _encargadoObraFirmaUrl = null),
+            ),
             const SizedBox(height: 4),
             FieldGroup(
               expand: true,

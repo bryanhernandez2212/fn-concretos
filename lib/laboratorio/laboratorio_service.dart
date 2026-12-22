@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../auth/auth_service.dart';
 import '../config/api_config.dart';
 import '../config/http_client.dart' as http;
+import '../offline/sincronizador_offline.dart';
 import 'diseno_mezcla.dart';
 import 'humedad_agregado.dart';
 
@@ -56,7 +57,7 @@ class LaboratorioService {
         .toList();
   }
 
-  static Future<DisenoMezcla> crearDiseno({
+  static Future<DisenoMezcla?> crearDiseno({
     required int productoId,
     required int plantaId,
     double? cementoKgM3,
@@ -68,7 +69,7 @@ class LaboratorioService {
     double? fibraKgM3,
     double? impermeabilizanteLtM3,
     List<AditivoDiseno> aditivos = const [],
-  }) async {
+  }) {
     final body = _disenoBody(
       productoId: productoId,
       plantaId: plantaId,
@@ -82,11 +83,19 @@ class LaboratorioService {
       impermeabilizanteLtM3: impermeabilizanteLtM3,
       aditivos: aditivos,
     );
-    final data = await _send('POST', '/disenos-mezcla', body);
-    return DisenoMezcla.fromJson(data as Map<String, dynamic>);
+    return SincronizadorOffline.enviarOEncolar<DisenoMezcla>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/disenos-mezcla',
+      body: body,
+      enviar: () async {
+        final data = await _send('POST', '/disenos-mezcla', body);
+        return DisenoMezcla.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
-  static Future<DisenoMezcla> actualizarDiseno(
+  static Future<DisenoMezcla?> actualizarDiseno(
     int id, {
     required int productoId,
     required int plantaId,
@@ -99,7 +108,7 @@ class LaboratorioService {
     double? fibraKgM3,
     double? impermeabilizanteLtM3,
     List<AditivoDiseno> aditivos = const [],
-  }) async {
+  }) {
     final body = _disenoBody(
       productoId: productoId,
       plantaId: plantaId,
@@ -113,13 +122,29 @@ class LaboratorioService {
       impermeabilizanteLtM3: impermeabilizanteLtM3,
       aditivos: aditivos,
     );
-    final data = await _send('PUT', '/disenos-mezcla/$id', body);
-    return DisenoMezcla.fromJson(data as Map<String, dynamic>);
+    return SincronizadorOffline.enviarOEncolar<DisenoMezcla>(
+      baseUrl: _baseUrl,
+      metodo: 'PUT',
+      ruta: '/disenos-mezcla/$id',
+      body: body,
+      enviar: () async {
+        final data = await _send('PUT', '/disenos-mezcla/$id', body);
+        return DisenoMezcla.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
-  static Future<DisenoMezcla> validarDiseno(int id) async {
-    final data = await _send('PATCH', '/disenos-mezcla/$id/validar');
-    return DisenoMezcla.fromJson(data as Map<String, dynamic>);
+  static Future<DisenoMezcla?> validarDiseno(int id) {
+    return SincronizadorOffline.enviarOEncolar<DisenoMezcla>(
+      baseUrl: _baseUrl,
+      metodo: 'PATCH',
+      ruta: '/disenos-mezcla/$id/validar',
+      body: null,
+      enviar: () async {
+        final data = await _send('PATCH', '/disenos-mezcla/$id/validar');
+        return DisenoMezcla.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   static Map<String, dynamic> _disenoBody({
@@ -173,7 +198,7 @@ class LaboratorioService {
       ..sort((a, b) => b.id.compareTo(a.id));
   }
 
-  static Future<HumedadAgregado> registrarHumedad({
+  static Future<HumedadAgregado?> registrarHumedad({
     required int plantaId,
     required DateTime fecha,
     String? hora,
@@ -183,8 +208,8 @@ class LaboratorioService {
     bool recetaAjustada = false,
     String? motivoAjuste,
     bool dosificacionEnterada = false,
-  }) async {
-    final data = await _send('POST', '/humedades-agregados', {
+  }) {
+    final body = <String, dynamic>{
       'plantaId': plantaId,
       'fecha': _fechaIso(fecha),
       if (hora != null && hora.trim().isNotEmpty) 'hora': hora.trim(),
@@ -195,8 +220,17 @@ class LaboratorioService {
       if (motivoAjuste != null && motivoAjuste.trim().isNotEmpty)
         'motivoAjuste': motivoAjuste.trim(),
       'dosificacionEnterada': dosificacionEnterada,
-    });
-    return HumedadAgregado.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<HumedadAgregado>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/humedades-agregados',
+      body: body,
+      enviar: () async {
+        final data = await _send('POST', '/humedades-agregados', body);
+        return HumedadAgregado.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -237,7 +271,7 @@ class LaboratorioService {
         _ => throw ArgumentError('Unsupported method: $method'),
       }.timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }

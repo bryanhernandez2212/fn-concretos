@@ -73,7 +73,7 @@ class RastreoGpsService {
   static Future<RastreoRemision> paraRemision(int remisionId) async {
     try {
       final remision = await OperacionesService.remisionDetalle(remisionId);
-      final esBomba = AuthService.rol == rolOperadorBomba;
+      final esBomba = esOperadorDeBomba(AuthService.rol);
       final vehiculoId = esBomba
           ? (remision.vehiculoBombaId ?? remision.vehiculoOllaId)
           : (remision.vehiculoOllaId ?? remision.vehiculoBombaId);

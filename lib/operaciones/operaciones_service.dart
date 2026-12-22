@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../config/http_client.dart' as http;
 import '../auth/auth_service.dart';
 import '../config/api_config.dart';
+import '../offline/sincronizador_offline.dart';
 import 'evidencia.dart';
 import 'orden_trabajo_bombeo.dart';
 import 'produccion.dart';
@@ -34,9 +35,7 @@ class OperacionesService {
 
   static Future<List<RemisionResumen>> remisionesPorPedido(int pedidoId) async {
     final data = await _get('/remisiones?pedidoId=$pedidoId');
-    return (data as List<dynamic>)
-        .map((e) => RemisionResumen.fromJson(e as Map<String, dynamic>))
-        .toList();
+    return _listaDe(data, RemisionResumen.fromJson);
   }
 
   /// Every remisión where [conductorBombaId] (an idEmpleado) is the
@@ -44,9 +43,7 @@ class OperacionesService {
   /// date-scoped; callers narrow it themselves.
   static Future<List<RemisionResumen>> remisionesPorConductorBomba(int conductorBombaId) async {
     final data = await _get('/remisiones?conductorBombaId=$conductorBombaId');
-    return (data as List<dynamic>)
-        .map((e) => RemisionResumen.fromJson(e as Map<String, dynamic>))
-        .toList();
+    return _listaDe(data, RemisionResumen.fromJson);
   }
 
   static Future<RutaRemision> rutaRemision(int remisionId) async {
@@ -82,9 +79,7 @@ class OperacionesService {
     String fecha,
   ) async {
     final data = await _get('/programacion-produccion?fecha=$fecha');
-    return (data as List<dynamic>)
-        .map((e) => ProgramacionProduccion.fromJson(e as Map<String, dynamic>))
-        .toList();
+    return _listaDe(data, ProgramacionProduccion.fromJson);
   }
 
   /// Read-only lookup of previa/programación rows via `GET
@@ -124,17 +119,24 @@ class OperacionesService {
   /// [permisoOperarRemisiones]. Only sent from the phone when the unit's
   /// `origenGps` is `app_movil` — Samsara-tracked units get their positions
   /// registered by the backend itself (see `rastreo_gps.dart`).
-  static Future<void> enviarPosicion(
+  static Future<bool> enviarPosicion(
     int remisionId, {
     required double latitud,
     required double longitud,
     int? vehiculoId,
   }) {
-    return _post('/remisiones/$remisionId/gps', {
+    final body = {
       'latitud': latitud,
       'longitud': longitud,
       if (vehiculoId != null) 'vehiculoId': vehiculoId,
-    });
+    };
+    return SincronizadorOffline.enviarOEncolarVoid(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/remisiones/$remisionId/gps',
+      body: body,
+      enviar: () => _post('/remisiones/$remisionId/gps', body),
+    );
   }
 
   /// Full remisión detail — `estatus` plus the `hora*` hito timestamps
@@ -179,14 +181,39 @@ class OperacionesService {
     return turnos.isEmpty ? null : turnos.first;
   }
 
+  /// The open turnos of a pedido —
+  /// `GET /ordenes-trabajo-bombeo?pedidoId=&estatus=abierto`. A pedido can
+  /// have more than one open turno (e.g. two bombas), so this lists them so
+  /// the operator can pick which one a new remisión goes to, without having
+  /// chosen a bomba beforehand.
+  static Future<List<OrdenTrabajoBombeo>> turnosBombeoAbiertosPorPedido(
+    int pedidoId,
+  ) async {
+    final data = await _get(
+      '/ordenes-trabajo-bombeo?pedidoId=$pedidoId&estatus=abierto',
+    );
+    return (data as List<dynamic>)
+        .map((e) => OrdenTrabajoBombeo.fromJson(e as Map<String, dynamic>))
+        .where((t) => t.abierto)
+        .toList();
+  }
+
   /// Opens a turno de bombeo. The backend answers 409 (with a readable
   /// Spanish `message`) when that bomba already has one open, and generates
-  /// the folio itself.
-  static Future<OrdenTrabajoBombeo> abrirTurnoBombeo({
+  /// the folio itself. `tipoTurno` defaults to "propio" when omitted; use
+  /// "renta" when FN only rents the pluma (see [crearRemisionManual]).
+  static Future<OrdenTrabajoBombeo?> abrirTurnoBombeo({
     required int vehiculoBombaId,
     required int conductorBombaId,
     required String fecha,
+    String? tipoTurno,
     double? horometroInicio,
+    String? horaCitada,
+    String? horaAc,
+    double? metrosTuberiaVertical,
+    double? metrosTuberiaHorizontal,
+    double? metrosTuberiaTotal,
+    String? premezclador,
     String? auxiliarNombre,
     String? clienteNombre,
     String? direccionObra,
@@ -194,12 +221,21 @@ class OperacionesService {
     String? telefono,
     String? solicitadoPor,
     String? observaciones,
-  }) async {
-    final data = await _post('/ordenes-trabajo-bombeo', {
+  }) {
+    final body = {
       'vehiculoBombaId': vehiculoBombaId,
       'conductorBombaId': conductorBombaId,
       'fecha': fecha,
+      if (tipoTurno != null) 'tipoTurno': tipoTurno,
       if (horometroInicio != null) 'horometroInicio': horometroInicio,
+      if (horaCitada != null) 'horaCitada': horaCitada,
+      if (horaAc != null) 'horaAc': horaAc,
+      if (metrosTuberiaVertical != null)
+        'metrosTuberiaVertical': metrosTuberiaVertical,
+      if (metrosTuberiaHorizontal != null)
+        'metrosTuberiaHorizontal': metrosTuberiaHorizontal,
+      if (metrosTuberiaTotal != null) 'metrosTuberiaTotal': metrosTuberiaTotal,
+      if (premezclador != null) 'premezclador': premezclador,
       if (auxiliarNombre != null) 'auxiliarNombre': auxiliarNombre,
       if (clienteNombre != null) 'clienteNombre': clienteNombre,
       if (direccionObra != null) 'direccionObra': direccionObra,
@@ -207,14 +243,25 @@ class OperacionesService {
       if (telefono != null) 'telefono': telefono,
       if (solicitadoPor != null) 'solicitadoPor': solicitadoPor,
       if (observaciones != null) 'observaciones': observaciones,
-    });
-    return OrdenTrabajoBombeo.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<OrdenTrabajoBombeo>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/ordenes-trabajo-bombeo',
+      body: body,
+      enviar: () async {
+        final data = await _post('/ordenes-trabajo-bombeo', body);
+        return OrdenTrabajoBombeo.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
-  /// Closes a turno. `volumenPorCobrar` is computed by the backend from the
-  /// linked remisiones' `metrosBombeados`, so it's never sent.
-  /// `encargadoObraNombre` is free text, not a firma.
-  static Future<OrdenTrabajoBombeo> cerrarTurnoBombeo(
+  /// Closes a turno. `volumenPorCobrar` is computed by the backend — from
+  /// the linked remisiones' `metrosBombeados` on a "propio" turno, or from
+  /// the [RemisionManual] trips on a "renta" one — so it's never sent.
+  /// `encargadoObraNombre` is free text; the three `*FirmaUrl` are the
+  /// `publicUrl`s from a prior [presignedUploadUrl] round trip.
+  static Future<OrdenTrabajoBombeo?> cerrarTurnoBombeo(
     int id, {
     double? horometroFin,
     double? precioPorM3,
@@ -222,18 +269,145 @@ class OperacionesService {
     required bool tieneRecibo,
     String? folioRecibo,
     String? encargadoObraNombre,
+    String? auxiliarFirmaUrl,
+    String? operadorFirmaUrl,
+    String? encargadoObraFirmaUrl,
     String? observaciones,
-  }) async {
-    final data = await _patch('/ordenes-trabajo-bombeo/$id/cerrar', {
+  }) {
+    final body = {
       if (horometroFin != null) 'horometroFin': horometroFin,
       if (precioPorM3 != null) 'precioPorM3': precioPorM3,
       if (importeRecibo != null) 'importeRecibo': importeRecibo,
       'tieneRecibo': tieneRecibo,
       if (folioRecibo != null) 'folioRecibo': folioRecibo,
       if (encargadoObraNombre != null) 'encargadoObraNombre': encargadoObraNombre,
+      if (auxiliarFirmaUrl != null) 'auxiliarFirmaUrl': auxiliarFirmaUrl,
+      if (operadorFirmaUrl != null) 'operadorFirmaUrl': operadorFirmaUrl,
+      if (encargadoObraFirmaUrl != null)
+        'encargadoObraFirmaUrl': encargadoObraFirmaUrl,
       if (observaciones != null) 'observaciones': observaciones,
-    });
-    return OrdenTrabajoBombeo.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<OrdenTrabajoBombeo>(
+      baseUrl: _baseUrl,
+      metodo: 'PATCH',
+      ruta: '/ordenes-trabajo-bombeo/$id/cerrar',
+      body: body,
+      enviar: () async {
+        final data = await _patch('/ordenes-trabajo-bombeo/$id/cerrar', body);
+        return OrdenTrabajoBombeo.fromJson(data as Map<String, dynamic>);
+      },
+    );
+  }
+
+  /// The manual trips of a "renta" turno —
+  /// `GET /ordenes-trabajo-bombeo/{id}/remisiones-manuales`.
+  static Future<List<RemisionManual>> remisionesManuales(int turnoId) async {
+    final data = await _get(
+      '/ordenes-trabajo-bombeo/$turnoId/remisiones-manuales',
+    );
+    return (data as List<dynamic>)
+        .map((e) => RemisionManual.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Adds a manual trip to a "renta" turno —
+  /// `POST /ordenes-trabajo-bombeo/{id}/remisiones-manuales`. Created in
+  /// estatus "pendiente".
+  static Future<RemisionManual?> crearRemisionManual(
+    int turnoId, {
+    required String folioManual,
+    required double metrosM3,
+    String? observaciones,
+  }) {
+    final body = {
+      'folioManual': folioManual,
+      'metrosM3': metrosM3,
+      if (observaciones != null && observaciones.isNotEmpty)
+        'observaciones': observaciones,
+    };
+    return SincronizadorOffline.enviarOEncolar<RemisionManual>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/ordenes-trabajo-bombeo/$turnoId/remisiones-manuales',
+      body: body,
+      enviar: () async {
+        final data = await _post(
+          '/ordenes-trabajo-bombeo/$turnoId/remisiones-manuales',
+          body,
+        );
+        return RemisionManual.fromJson(data as Map<String, dynamic>);
+      },
+    );
+  }
+
+  /// Advances one manual trip to its next hito —
+  /// `PATCH /ordenes-trabajo-bombeo/{id}/remisiones-manuales/{rid}/hitos`.
+  /// [evento] must be the next step in order (see [HitoManual]); skipping
+  /// or repeating a step is a 400. [timestamp] is optional — when omitted
+  /// the backend stamps the server's time.
+  static Future<RemisionManual?> avanzarHitoRemisionManual(
+    int turnoId,
+    int remisionManualId,
+    String evento, {
+    DateTime? timestamp,
+    String? observaciones,
+  }) {
+    final body = {
+      'evento': evento,
+      if (timestamp != null) 'timestamp': timestamp.toIso8601String(),
+      if (observaciones != null && observaciones.isNotEmpty)
+        'observaciones': observaciones,
+    };
+    return SincronizadorOffline.enviarOEncolar<RemisionManual>(
+      baseUrl: _baseUrl,
+      metodo: 'PATCH',
+      ruta:
+          '/ordenes-trabajo-bombeo/$turnoId/remisiones-manuales/$remisionManualId/hitos',
+      body: body,
+      enviar: () async {
+        final data = await _patch(
+          '/ordenes-trabajo-bombeo/$turnoId/remisiones-manuales/$remisionManualId/hitos',
+          body,
+        );
+        return RemisionManual.fromJson(data as Map<String, dynamic>);
+      },
+    );
+  }
+
+  /// An exact-folio remisión lookup (`GET /remisiones?folio=`) — used to
+  /// resolve a folio read in the field before linking it to a turno (see
+  /// [vincularRemision]). Returns null when no remisión has that folio.
+  static Future<RemisionResumen?> remisionPorFolio(String folio) async {
+    final data = await _get('/remisiones?folio=${Uri.encodeQueryComponent(folio)}');
+    final lista = (data as List<dynamic>)
+        .whereType<Map<String, dynamic>>()
+        .map(RemisionResumen.fromJson)
+        .toList();
+    return lista.isEmpty ? null : lista.first;
+  }
+
+  /// Links an existing remisión (its [folioRemision], read in the field) to
+  /// this open turno —
+  /// `POST /ordenes-trabajo-bombeo/{id}/vincular-remision`. The backend
+  /// answers 409 when the remisión already has a pluma/turno assigned.
+  static Future<RemisionVinculada?> vincularRemision(
+    int turnoId, {
+    required String folioRemision,
+  }) {
+    final body = {'folioRemision': folioRemision};
+    return SincronizadorOffline.enviarOEncolar<RemisionVinculada>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/ordenes-trabajo-bombeo/$turnoId/vincular-remision',
+      body: body,
+      enviar: () async {
+        final data = await _post(
+          '/ordenes-trabajo-bombeo/$turnoId/vincular-remision',
+          body,
+        );
+        return RemisionVinculada.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// Registers a "prueba de concreto fresco" (slump/temperature/unit-mass
@@ -241,7 +415,7 @@ class OperacionesService {
   /// from the moment the test is submitted — this is a field test performed
   /// at delivery time, not something scheduled ahead. Requires
   /// [permisoOperarRemisiones].
-  static Future<void> registrarPruebaConcreto({
+  static Future<bool> registrarPruebaConcreto({
     required int remisionId,
     int? pedidoId,
     int? clienteId,
@@ -259,7 +433,7 @@ class OperacionesService {
     final horaPrueba =
         '${two(ahora.hour)}:${two(ahora.minute)}:${two(ahora.second)}';
 
-    return _post('/pruebas-concreto-fresco', {
+    final body = {
       'remisionId': remisionId,
       if (pedidoId != null) 'pedidoId': pedidoId,
       if (clienteId != null) 'clienteId': clienteId,
@@ -272,7 +446,14 @@ class OperacionesService {
         'observaciones': observaciones,
       'fechaPrueba': fechaPrueba,
       'horaPrueba': horaPrueba,
-    });
+    };
+    return SincronizadorOffline.enviarOEncolarVoid(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/pruebas-concreto-fresco',
+      body: body,
+      enviar: () => _post('/pruebas-concreto-fresco', body),
+    );
   }
 
   /// Requests a presigned upload URL for `carpeta`/`nombreArchivo`. The app
@@ -450,7 +631,7 @@ class OperacionesService {
   /// [subirArchivoPresignado] round trip — unlike `RemisionFirma`, there's
   /// no separate photo table/endpoint here, it's just another field on the
   /// same `VehiculoPendiente` row. Requires [permisoReportarPendienteVehiculo].
-  static Future<void> registrarPendienteVehiculo(
+  static Future<bool> registrarPendienteVehiculo(
     int vehiculoId, {
     required String tipoPendiente,
     String? descripcion,
@@ -460,13 +641,20 @@ class OperacionesService {
     final fechaDeteccion =
         '${hoy.year.toString().padLeft(4, '0')}-${hoy.month.toString().padLeft(2, '0')}-${hoy.day.toString().padLeft(2, '0')}';
 
-    return _post('/vehiculos/$vehiculoId/pendientes', {
+    final body = {
       'tipoPendiente': tipoPendiente,
       if (descripcion != null && descripcion.isNotEmpty)
         'descripcion': descripcion,
       if (evidenciaApertura != null) 'evidenciaApertura': evidenciaApertura,
       'fechaDeteccion': fechaDeteccion,
-    });
+    };
+    return SincronizadorOffline.enviarOEncolarVoid(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/vehiculos/$vehiculoId/pendientes',
+      body: body,
+      enviar: () => _post('/vehiculos/$vehiculoId/pendientes', body),
+    );
   }
 
   /// `GET /vehiculos/{id}/combustible` — fuel loads, most recent first.
@@ -483,20 +671,44 @@ class OperacionesService {
   /// The backend fills `samsaraFuelPercent` itself for Samsara vehicles, so
   /// the app never sends it. [evidenciaUrl] is a `publicUrl` from
   /// [presignedUploadUrl].
-  static Future<VehiculoCombustibleResumen> registrarCombustible(
+  static Future<VehiculoCombustibleResumen?> registrarCombustible(
     int vehiculoId, {
     required double litrosCargados,
     double? odometroKm,
     DateTime? fechaHora,
     String? evidenciaUrl,
-  }) async {
-    final data = await _post('/vehiculos/$vehiculoId/combustible', {
+  }) {
+    final body = {
       'litrosCargados': litrosCargados,
       if (odometroKm != null) 'odometroKm': odometroKm,
       if (fechaHora != null) 'fechaHora': fechaHora.toUtc().toIso8601String(),
       if (evidenciaUrl != null) 'evidenciaUrl': evidenciaUrl,
-    });
-    return VehiculoCombustibleResumen.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<VehiculoCombustibleResumen>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/vehiculos/$vehiculoId/combustible',
+      body: body,
+      enviar: () async {
+        final data = await _post('/vehiculos/$vehiculoId/combustible', body);
+        return VehiculoCombustibleResumen.fromJson(data as Map<String, dynamic>);
+      },
+    );
+  }
+
+  /// Maps a list response into model objects, treating anything that isn't a
+  /// JSON array (notably an empty body, which `_handleResponse` leaves as
+  /// `null`) as an empty list. A 200 with no rows must read as "nothing to
+  /// show", not blow up the caller with a cast error.
+  static List<T> _listaDe<T>(
+    dynamic data,
+    T Function(Map<String, dynamic>) desdeJson,
+  ) {
+    if (data is! List) return const [];
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(desdeJson)
+        .toList();
   }
 
   static Future<dynamic> _get(String path) async {

@@ -117,6 +117,9 @@ class _RegistrarValeSheetState extends State<RegistrarValeSheet> {
     try {
       final creado = await FinanzasService.registrarValeEntradaMaterial(body);
       if (mounted) {
+        if (creado == null) {
+          AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        }
         Navigator.of(context).pop(creado);
       }
     } catch (e) {

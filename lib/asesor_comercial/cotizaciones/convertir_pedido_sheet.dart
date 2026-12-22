@@ -6,6 +6,7 @@ import '../../comercial/comercial_service.dart';
 import '../../comercial/pedido.dart';
 import '../../finanzas/finanzas_service.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/app_feedback.dart';
 import '../asesor_comercial_service.dart';
 import '../pedidos/pedidos_widgets.dart';
 import 'cotizacion.dart';
@@ -144,7 +145,7 @@ class _ConvertirPedidoSheetState extends State<ConvertirPedidoSheet> {
       _enviando = true;
       _error = null;
     });
-    final Pedido pedido;
+    final Pedido? pedido;
     try {
       pedido = await AsesorComercialService.convertirAPedido(
         widget.cotizacion.id,
@@ -170,10 +171,20 @@ class _ConvertirPedidoSheetState extends State<ConvertirPedidoSheet> {
       return;
     }
 
+    if (!mounted) return;
+    if (pedido == null) {
+      // Queued offline: no server pedido/id yet, so the optional anticipo
+      // (which needs pedido.id) can't be chained — tell the advisor and
+      // close without a result instead of inventing an id.
+      AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+      Navigator.of(context).pop();
+      return;
+    }
+
     String? avisoAnticipo;
     if (montoAnticipo != null) {
       try {
-        await FinanzasService.registrarAnticipo(
+        final registrado = await FinanzasService.registrarAnticipo(
           clienteId: widget.cotizacion.clienteId,
           pedidoId: pedido.id,
           cotizacionId: widget.cotizacion.id,
@@ -183,6 +194,9 @@ class _ConvertirPedidoSheetState extends State<ConvertirPedidoSheet> {
           requiereFactura: widget.cotizacion.requiereFactura,
           vendedorId: widget.cotizacion.asesorId,
         );
+        if (!registrado && mounted) {
+          AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        }
       } catch (e) {
         final detalle = e is AuthException ? e.message : 'error desconocido';
         avisoAnticipo =

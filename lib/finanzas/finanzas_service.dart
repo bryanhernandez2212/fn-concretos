@@ -3,6 +3,7 @@ import '../config/http_client.dart' as http;
 import '../auth/auth_service.dart';
 import '../config/api_config.dart';
 import '../jefe_planta/jefe_planta_service.dart' show Proveedor;
+import '../offline/sincronizador_offline.dart';
 import 'comision.dart';
 import 'conciliacion_proveedor.dart';
 import 'facturacion.dart';
@@ -65,15 +66,31 @@ class FinanzasService {
   }
 
   /// Requires [permisoAutorizarOrdenesCompra].
-  static Future<OrdenCompra> autorizarOrdenCompra(int id) async {
-    final data = await _patch('/ordenes-compra/$id/autorizar');
-    return OrdenCompra.fromJson(data as Map<String, dynamic>);
+  static Future<OrdenCompra?> autorizarOrdenCompra(int id) async {
+    return SincronizadorOffline.enviarOEncolar<OrdenCompra>(
+      baseUrl: _baseUrl,
+      metodo: 'PATCH',
+      ruta: '/ordenes-compra/$id/autorizar',
+      enviar: () async {
+        final data = await _patch('/ordenes-compra/$id/autorizar');
+        return OrdenCompra.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// Requires [permisoAutorizarOrdenesCompra].
-  static Future<OrdenCompra> rechazarOrdenCompra(int id, {required String motivo}) async {
-    final data = await _patch('/ordenes-compra/$id/rechazar', {'motivoRechazo': motivo});
-    return OrdenCompra.fromJson(data as Map<String, dynamic>);
+  static Future<OrdenCompra?> rechazarOrdenCompra(int id, {required String motivo}) async {
+    final body = {'motivoRechazo': motivo};
+    return SincronizadorOffline.enviarOEncolar<OrdenCompra>(
+      baseUrl: _baseUrl,
+      metodo: 'PATCH',
+      ruta: '/ordenes-compra/$id/rechazar',
+      body: body,
+      enviar: () async {
+        final data = await _patch('/ordenes-compra/$id/rechazar', body);
+        return OrdenCompra.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// `GET /pagos/resumen-por-pedido` — amount paid per pedido. A pedido is
@@ -104,22 +121,38 @@ class FinanzasService {
 
   /// `POST /prefacturas/generar-por-pedido/{pedidoId}` — the whole pedido's
   /// real amount; links its delivered/signed remisiones automatically.
-  static Future<Prefactura> generarPrefacturaPedido(int pedidoId) async {
-    final data = await _post('/prefacturas/generar-por-pedido/$pedidoId');
-    return Prefactura.fromJson(data as Map<String, dynamic>);
+  static Future<Prefactura?> generarPrefacturaPedido(int pedidoId) async {
+    return SincronizadorOffline.enviarOEncolar<Prefactura>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/prefacturas/generar-por-pedido/$pedidoId',
+      enviar: () async {
+        final data = await _post('/prefacturas/generar-por-pedido/$pedidoId');
+        return Prefactura.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// Public link of a prefactura, the printable page the web opens with
   /// "Ver prefactura" (`https://fnconcretos.app/prefactura/{token}`).
-  static Future<Uri> ligaPublicaPrefactura(int prefacturaId) async {
-    final data = await _post('/prefacturas/$prefacturaId/token-compartido');
-    final token = (data as Map<String, dynamic>)['token'] as String;
+  static Future<Uri?> ligaPublicaPrefactura(int prefacturaId) async {
+    final data = await SincronizadorOffline.enviarOEncolar<Map<String, dynamic>>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/prefacturas/$prefacturaId/token-compartido',
+      enviar: () async {
+        final data = await _post('/prefacturas/$prefacturaId/token-compartido');
+        return data as Map<String, dynamic>;
+      },
+    );
+    if (data == null) return null;
+    final token = data['token'] as String;
     return Uri.parse('https://fnconcretos.app/prefactura/$token');
   }
 
   /// `POST /pagos` for an anticipo registered while converting a cotización,
   /// with the same body the web sends (`condicionPedido: 'anticipo'`).
-  static Future<void> registrarAnticipo({
+  static Future<bool> registrarAnticipo({
     required int clienteId,
     required int pedidoId,
     required int cotizacionId,
@@ -128,12 +161,12 @@ class FinanzasService {
     String? cuentaDestino,
     required bool requiereFactura,
     int? vendedorId,
-  }) async {
+  }) {
     final ahora = DateTime.now();
     String dos(int n) => n.toString().padLeft(2, '0');
     final fechaPago =
         '${ahora.year}-${dos(ahora.month)}-${dos(ahora.day)}T${dos(ahora.hour)}:${dos(ahora.minute)}:${dos(ahora.second)}';
-    await _post('/pagos', {
+    final body = {
       'clienteId': clienteId,
       'fechaPago': fechaPago,
       'monto': monto,
@@ -144,7 +177,14 @@ class FinanzasService {
       'pedidoId': pedidoId,
       'cotizacionId': cotizacionId,
       if (vendedorId != null) 'vendedorId': vendedorId,
-    });
+    };
+    return SincronizadorOffline.enviarOEncolarVoid(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/pagos',
+      body: body,
+      enviar: () => _post('/pagos', body),
+    );
   }
 
   // ---------------------------------------------------------------------
@@ -170,17 +210,26 @@ class FinanzasService {
   }
 
   /// `POST /conciliaciones-proveedor` — abre una conciliación para un periodo.
-  static Future<ConciliacionProveedor> abrirConciliacionProveedor({
+  static Future<ConciliacionProveedor?> abrirConciliacionProveedor({
     required int proveedorId,
     required String periodoInicio,
     required String periodoFin,
-  }) async {
-    final data = await _post('/conciliaciones-proveedor', {
+  }) {
+    final body = {
       'proveedorId': proveedorId,
       'periodoInicio': periodoInicio,
       'periodoFin': periodoFin,
-    });
-    return ConciliacionProveedor.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<ConciliacionProveedor>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/conciliaciones-proveedor',
+      body: body,
+      enviar: () async {
+        final data = await _post('/conciliaciones-proveedor', body);
+        return ConciliacionProveedor.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// `GET /conciliaciones-proveedor/{id}/detalle`
@@ -192,33 +241,49 @@ class FinanzasService {
   }
 
   /// `PATCH /conciliaciones-proveedor/{id}/estatus`
-  static Future<ConciliacionProveedor> cambiarEstatusConciliacionProveedor(
+  static Future<ConciliacionProveedor?> cambiarEstatusConciliacionProveedor(
     int id, {
     required String estatus,
-  }) async {
-    final data = await _patch('/conciliaciones-proveedor/$id/estatus', {
-      'estatus': estatus,
-    });
-    return ConciliacionProveedor.fromJson(data as Map<String, dynamic>);
+  }) {
+    final body = {'estatus': estatus};
+    return SincronizadorOffline.enviarOEncolar<ConciliacionProveedor>(
+      baseUrl: _baseUrl,
+      metodo: 'PATCH',
+      ruta: '/conciliaciones-proveedor/$id/estatus',
+      body: body,
+      enviar: () async {
+        final data = await _patch('/conciliaciones-proveedor/$id/estatus', body);
+        return ConciliacionProveedor.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// `POST /conciliaciones-proveedor/{id}/detalle`
-  static Future<ConciliacionDetalle> agregarDetalleConciliacionProveedor(
+  static Future<ConciliacionDetalle?> agregarDetalleConciliacionProveedor(
     int id, {
     int? valeId,
     int? entradaId,
     String? estatus,
     double? diferenciaMonto,
     String? observaciones,
-  }) async {
-    final data = await _post('/conciliaciones-proveedor/$id/detalle', {
+  }) {
+    final body = {
       if (valeId != null) 'valeId': valeId,
       if (entradaId != null) 'entradaId': entradaId,
       if (estatus != null) 'estatus': estatus,
       if (diferenciaMonto != null) 'diferenciaMonto': diferenciaMonto,
       if (observaciones != null) 'observaciones': observaciones,
-    });
-    return ConciliacionDetalle.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<ConciliacionDetalle>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/conciliaciones-proveedor/$id/detalle',
+      body: body,
+      enviar: () async {
+        final data = await _post('/conciliaciones-proveedor/$id/detalle', body);
+        return ConciliacionDetalle.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// `GET /vales-entrada-material`
@@ -242,22 +307,37 @@ class FinanzasService {
   }
 
   /// `POST /vales-entrada-material` — registra un vale de entrada de material.
-  static Future<ValeEntradaMaterial> registrarValeEntradaMaterial(
+  static Future<ValeEntradaMaterial?> registrarValeEntradaMaterial(
     Map<String, dynamic> body,
-  ) async {
-    final data = await _post('/vales-entrada-material', body);
-    return ValeEntradaMaterial.fromJson(data as Map<String, dynamic>);
+  ) {
+    return SincronizadorOffline.enviarOEncolar<ValeEntradaMaterial>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/vales-entrada-material',
+      body: body,
+      enviar: () async {
+        final data = await _post('/vales-entrada-material', body);
+        return ValeEntradaMaterial.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// `PATCH /vales-entrada-material/{id}/estatus`
-  static Future<ValeEntradaMaterial> cambiarEstatusValeEntradaMaterial(
+  static Future<ValeEntradaMaterial?> cambiarEstatusValeEntradaMaterial(
     int id, {
     required String estatus,
-  }) async {
-    final data = await _patch('/vales-entrada-material/$id/estatus', {
-      'estatus': estatus,
-    });
-    return ValeEntradaMaterial.fromJson(data as Map<String, dynamic>);
+  }) {
+    final body = {'estatus': estatus};
+    return SincronizadorOffline.enviarOEncolar<ValeEntradaMaterial>(
+      baseUrl: _baseUrl,
+      metodo: 'PATCH',
+      ruta: '/vales-entrada-material/$id/estatus',
+      body: body,
+      enviar: () async {
+        final data = await _patch('/vales-entrada-material/$id/estatus', body);
+        return ValeEntradaMaterial.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// `GET /entradas-mercancia`
@@ -284,7 +364,7 @@ class FinanzasService {
         body: body == null ? null : jsonEncode(body),
       );
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }
@@ -299,7 +379,7 @@ class FinanzasService {
         body: body == null ? null : jsonEncode(body),
       );
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }

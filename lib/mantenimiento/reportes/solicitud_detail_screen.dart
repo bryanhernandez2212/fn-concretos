@@ -53,10 +53,19 @@ class _SolicitudDetailScreenState extends State<SolicitudDetailScreen> {
   }
 
   Future<void> _cambiarEstado(EstadoSolicitudMantenimiento estado) async {
-    await widget.repo.cambiarEstadoSolicitud(widget.solicitudId, estado);
-    if (mounted) {
-      AppSnack.success(context, 'Estado actualizado a ${estado.label}');
+    final actualizada = await widget.repo.cambiarEstadoSolicitud(
+      widget.solicitudId,
+      estado,
+    );
+    if (!mounted) return;
+    if (actualizada == null) {
+      AppSnack.info(
+        context,
+        'Sin conexión · se guardó y se sincronizará automáticamente',
+      );
+      return;
     }
+    AppSnack.success(context, 'Estado actualizado a ${estado.label}');
   }
 
   Future<void> _imprimir(

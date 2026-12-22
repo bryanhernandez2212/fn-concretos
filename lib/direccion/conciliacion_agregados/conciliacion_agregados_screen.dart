@@ -293,10 +293,14 @@ class _ConciliacionAgregadosScreenState
     if (nuevoEstatus == null || nuevoEstatus == vale.estatus) return;
 
     try {
-      await FinanzasService.cambiarEstatusValeEntradaMaterial(vale.id, estatus: nuevoEstatus);
+      final actualizado = await FinanzasService.cambiarEstatusValeEntradaMaterial(vale.id, estatus: nuevoEstatus);
       if (mounted) {
-        AppSnack.success(context, 'Estatus actualizado a ${etiquetaEstatusVale(nuevoEstatus)}');
-        _refreshVales();
+        if (actualizado == null) {
+          AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        } else {
+          AppSnack.success(context, 'Estatus actualizado a ${etiquetaEstatusVale(nuevoEstatus)}');
+          _refreshVales();
+        }
       }
     } catch (e) {
       if (mounted) {

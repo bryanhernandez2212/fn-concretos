@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../config/http_client.dart' as http;
 import '../auth/auth_service.dart';
 import '../config/api_config.dart';
+import '../offline/sincronizador_offline.dart';
 import 'conciliacion_agregados.dart';
 import 'elemento_constructivo.dart';
 import 'planta.dart';
@@ -90,29 +91,45 @@ class CatalogoService {
     return MaterialAgregado.fromJson(data as Map<String, dynamic>);
   }
 
-  static Future<MaterialAgregado> crearMaterial({
+  static Future<MaterialAgregado?> crearMaterial({
     required String nombre,
     required String unidad,
     String? descripcion,
-  }) async {
+  }) {
     final body = <String, dynamic>{'nombre': nombre, 'unidad': unidad};
     if (descripcion != null && descripcion.isNotEmpty) {
       body['descripcion'] = descripcion;
     }
-    final data = await _post('/materiales', body);
-    return MaterialAgregado.fromJson(data as Map<String, dynamic>);
+    return SincronizadorOffline.enviarOEncolar<MaterialAgregado>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/materiales',
+      body: body,
+      enviar: () async {
+        final data = await _post('/materiales', body);
+        return MaterialAgregado.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
-  static Future<MaterialAgregado> actualizarMaterial(
+  static Future<MaterialAgregado?> actualizarMaterial(
     int id, {
     required String nombre,
     required String unidad,
     String? descripcion,
-  }) async {
+  }) {
     final body = <String, dynamic>{'nombre': nombre, 'unidad': unidad};
     if (descripcion != null) body['descripcion'] = descripcion;
-    final data = await _put('/materiales/$id', body);
-    return MaterialAgregado.fromJson(data as Map<String, dynamic>);
+    return SincronizadorOffline.enviarOEncolar<MaterialAgregado>(
+      baseUrl: _baseUrl,
+      metodo: 'PUT',
+      ruta: '/materiales/$id',
+      body: body,
+      enviar: () async {
+        final data = await _put('/materiales/$id', body);
+        return MaterialAgregado.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   // -------------------------------------------------------------------
@@ -131,12 +148,12 @@ class CatalogoService {
     return InsumoAgregado.fromJson(data as Map<String, dynamic>);
   }
 
-  static Future<InsumoAgregado> crearInsumo({
+  static Future<InsumoAgregado?> crearInsumo({
     required String nombre,
     required String unidad,
     String? categoria,
     String? descripcion,
-  }) async {
+  }) {
     final body = <String, dynamic>{'nombre': nombre, 'unidad': unidad};
     if (categoria != null && categoria.isNotEmpty) {
       body['categoria'] = categoria;
@@ -144,22 +161,38 @@ class CatalogoService {
     if (descripcion != null && descripcion.isNotEmpty) {
       body['descripcion'] = descripcion;
     }
-    final data = await _post('/insumos', body);
-    return InsumoAgregado.fromJson(data as Map<String, dynamic>);
+    return SincronizadorOffline.enviarOEncolar<InsumoAgregado>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/insumos',
+      body: body,
+      enviar: () async {
+        final data = await _post('/insumos', body);
+        return InsumoAgregado.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
-  static Future<InsumoAgregado> actualizarInsumo(
+  static Future<InsumoAgregado?> actualizarInsumo(
     int id, {
     required String nombre,
     required String unidad,
     String? categoria,
     String? descripcion,
-  }) async {
+  }) {
     final body = <String, dynamic>{'nombre': nombre, 'unidad': unidad};
     if (categoria != null) body['categoria'] = categoria;
     if (descripcion != null) body['descripcion'] = descripcion;
-    final data = await _put('/insumos/$id', body);
-    return InsumoAgregado.fromJson(data as Map<String, dynamic>);
+    return SincronizadorOffline.enviarOEncolar<InsumoAgregado>(
+      baseUrl: _baseUrl,
+      metodo: 'PUT',
+      ruta: '/insumos/$id',
+      body: body,
+      enviar: () async {
+        final data = await _put('/insumos/$id', body);
+        return InsumoAgregado.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   // -------------------------------------------------------------------
@@ -178,27 +211,43 @@ class CatalogoService {
     return ServicioAgregado.fromJson(data as Map<String, dynamic>);
   }
 
-  static Future<ServicioAgregado> crearServicio({
+  static Future<ServicioAgregado?> crearServicio({
     required String nombre,
     String? descripcion,
-  }) async {
+  }) {
     final body = <String, dynamic>{'nombre': nombre};
     if (descripcion != null && descripcion.isNotEmpty) {
       body['descripcion'] = descripcion;
     }
-    final data = await _post('/servicios', body);
-    return ServicioAgregado.fromJson(data as Map<String, dynamic>);
+    return SincronizadorOffline.enviarOEncolar<ServicioAgregado>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/servicios',
+      body: body,
+      enviar: () async {
+        final data = await _post('/servicios', body);
+        return ServicioAgregado.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
-  static Future<ServicioAgregado> actualizarServicio(
+  static Future<ServicioAgregado?> actualizarServicio(
     int id, {
     required String nombre,
     String? descripcion,
-  }) async {
+  }) {
     final body = <String, dynamic>{'nombre': nombre};
     if (descripcion != null) body['descripcion'] = descripcion;
-    final data = await _put('/servicios/$id', body);
-    return ServicioAgregado.fromJson(data as Map<String, dynamic>);
+    return SincronizadorOffline.enviarOEncolar<ServicioAgregado>(
+      baseUrl: _baseUrl,
+      metodo: 'PUT',
+      ruta: '/servicios/$id',
+      body: body,
+      enviar: () async {
+        final data = await _put('/servicios/$id', body);
+        return ServicioAgregado.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   // -------------------------------------------------------------------
@@ -227,7 +276,7 @@ class CatalogoService {
         body: jsonEncode(body),
       );
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }
@@ -243,7 +292,7 @@ class CatalogoService {
         body: jsonEncode(body),
       );
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }

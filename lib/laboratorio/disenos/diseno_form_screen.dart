@@ -154,8 +154,9 @@ class _DisenoFormScreenState extends State<DisenoFormScreen> {
 
     setState(() => _enviando = true);
     try {
+      DisenoMezcla? guardado;
       if (widget.esEdicion) {
-        await LaboratorioService.actualizarDiseno(
+        guardado = await LaboratorioService.actualizarDiseno(
           widget.diseno!.id,
           productoId: _productoId!,
           plantaId: _plantaId!,
@@ -170,7 +171,7 @@ class _DisenoFormScreenState extends State<DisenoFormScreen> {
           aditivos: aditivos,
         );
       } else {
-        await LaboratorioService.crearDiseno(
+        guardado = await LaboratorioService.crearDiseno(
           productoId: _productoId!,
           plantaId: _plantaId!,
           cementoKgM3: _parseNum(_cementoCtrl),
@@ -185,6 +186,14 @@ class _DisenoFormScreenState extends State<DisenoFormScreen> {
         );
       }
       if (!mounted) return;
+      if (guardado == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        Navigator.of(context).pop(true);
+        return;
+      }
       AppSnack.success(
         context,
         widget.esEdicion

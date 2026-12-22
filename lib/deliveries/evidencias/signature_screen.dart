@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import '../../auth/auth_service.dart';
-import '../../operaciones/operaciones_service.dart';
+import '../../offline/sincronizador_offline.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/app_feedback.dart';
 
@@ -79,27 +79,20 @@ class _SignatureScreenState extends State<SignatureScreen> {
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       final pngBytes = byteData!.buffer.asUint8List();
 
-      final nombreArchivo =
-          'firma_${widget.remisionId}_${DateTime.now().millisecondsSinceEpoch}.png';
-      final presigned = await OperacionesService.presignedUploadUrl(
-        carpeta: 'remision-firmas',
-        nombreArchivo: nombreArchivo,
-        contentType: 'image/png',
-      );
-      await OperacionesService.subirArchivoPresignado(
-        presigned.uploadUrl,
-        pngBytes,
-        'image/png',
-      );
       final nombre = _nameController.text.trim();
-      await OperacionesService.registrarFirma(
+      // Uploads/registers the firma now, or persists it on-device and queues
+      // it (see SincronizadorOffline) so it isn't lost if the signal drops.
+      final subida = await SincronizadorOffline.registrarFirma(
         widget.remisionId,
-        firmaDigitalUrl: presigned.publicUrl,
+        bytes: pngBytes,
         comentarios: nombre.isEmpty ? null : 'Recibido por: $nombre',
       );
 
       if (!mounted) return;
-      AppSnack.success(context, 'Firma guardada');
+      AppSnack.success(
+        context,
+        subida ? 'Firma guardada' : 'Firma guardada · se subirá al recuperar señal',
+      );
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       setState(() => _errorText = e.message);

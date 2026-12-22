@@ -122,11 +122,16 @@ class _ConciliacionProveedorDetailScreenState
         estatus: nuevoEstatus,
       );
       if (mounted) {
-        setState(() {
-          _conciliacion = updated;
-          _cambiandoEstatus = false;
-        });
-        AppSnack.success(context, 'Estatus actualizado a ${etiquetaEstatusConciliacion(nuevoEstatus)}');
+        if (updated == null) {
+          setState(() => _cambiandoEstatus = false);
+          AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        } else {
+          setState(() {
+            _conciliacion = updated;
+            _cambiandoEstatus = false;
+          });
+          AppSnack.success(context, 'Estatus actualizado a ${etiquetaEstatusConciliacion(nuevoEstatus)}');
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -296,7 +301,7 @@ class _ConciliacionProveedorDetailScreenState
                           final diff = double.tryParse(montoCtrl.text.trim());
 
                           try {
-                            await FinanzasService.agregarDetalleConciliacionProveedor(
+                            final creado = await FinanzasService.agregarDetalleConciliacionProveedor(
                               _conciliacion.id,
                               valeId: valeId,
                               entradaId: entradaId,
@@ -304,7 +309,14 @@ class _ConciliacionProveedorDetailScreenState
                               diferenciaMonto: diff,
                               observaciones: obsCtrl.text.trim().isEmpty ? null : obsCtrl.text.trim(),
                             );
-                            if (ctx.mounted) Navigator.of(ctx).pop(true);
+                            if (ctx.mounted) {
+                              if (creado == null) {
+                                AppSnack.info(ctx, 'Sin conexión · se guardó y se sincronizará automáticamente');
+                                Navigator.of(ctx).pop(false);
+                              } else {
+                                Navigator.of(ctx).pop(true);
+                              }
+                            }
                           } catch (e) {
                             if (ctx.mounted) {
                               AppSnack.error(ctx, e.toString());

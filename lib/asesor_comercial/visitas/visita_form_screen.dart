@@ -111,6 +111,14 @@ class _VisitaFormScreenState extends State<VisitaFormScreen> {
         volumenAproximado: double.tryParse(_volumenController.text.trim()),
       );
       if (!mounted) return;
+      if (visita == null) {
+        // Queued offline: no server id yet, so the check-in chain (which
+        // needs visita.id) can't run — tell the advisor and stop instead of
+        // inventing an id.
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        Navigator.of(context).pop(true);
+        return;
+      }
       AppSnack.success(context, 'Visita registrada');
 
       if (_instantanea) {

@@ -389,7 +389,7 @@ class _RegistrarHumedadSheetState extends State<_RegistrarHumedadSheet> {
 
     setState(() => _enviando = true);
     try {
-      await LaboratorioService.registrarHumedad(
+      final creada = await LaboratorioService.registrarHumedad(
         plantaId: _plantaId,
         fecha: _fecha,
         hora: _horaBackend(),
@@ -401,6 +401,14 @@ class _RegistrarHumedadSheetState extends State<_RegistrarHumedadSheet> {
         dosificacionEnterada: _dosificacionEnterada,
       );
       if (!mounted) return;
+      if (creada == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        Navigator.of(context).pop(true);
+        return;
+      }
       AppSnack.success(context, 'Lectura de humedad registrada');
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {

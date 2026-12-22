@@ -77,6 +77,9 @@ class _AbrirConciliacionSheetState extends State<AbrirConciliacionSheet> {
         periodoFin: _dateFormatter.format(_fechaFin!),
       );
       if (mounted) {
+        if (nueva == null) {
+          AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        }
         Navigator.of(context).pop(nueva);
       }
     } catch (e) {

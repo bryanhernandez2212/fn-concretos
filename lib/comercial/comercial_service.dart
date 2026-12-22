@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../config/http_client.dart' as http;
 import '../auth/auth_service.dart';
 import '../config/api_config.dart';
+import '../offline/sincronizador_offline.dart';
 import 'pedido.dart';
 
 const permisoAutorizarCredito = 'pedidos.autorizar_credito';
@@ -10,6 +11,7 @@ const permisoAutorizarLogistica = 'pedidos.autorizar_logistica';
 
 class ComercialService {
   static const _baseUrl = ApiConfig.comercial;
+  static const _timeout = Duration(seconds: 20);
 
   static final Map<String, (dynamic, DateTime)> _cache = {};
   static const _cacheTtl = Duration(seconds: 60);
@@ -56,7 +58,7 @@ class ComercialService {
   /// Registers a new cliente — same reasoning as [crearObra]: Asesor
   /// Comercial's field flow can hit a cliente that isn't in the system yet
   /// either, not just the obra.
-  static Future<Cliente> crearCliente({
+  static Future<Cliente?> crearCliente({
     required String nombre,
     String? numeroCliente,
     String? tipo,
@@ -68,8 +70,8 @@ class ComercialService {
     int? asesorAsignadoId,
     double? limiteCredito,
     int? diasCredito,
-  }) async {
-    final data = await _post('/clientes', {
+  }) {
+    final body = {
       'nombre': nombre,
       if (numeroCliente != null && numeroCliente.isNotEmpty) 'numeroCliente': numeroCliente,
       if (tipo != null && tipo.isNotEmpty) 'tipo': tipo,
@@ -81,8 +83,17 @@ class ComercialService {
       if (asesorAsignadoId != null) 'asesorAsignadoId': asesorAsignadoId,
       if (limiteCredito != null) 'limiteCredito': limiteCredito,
       if (diasCredito != null) 'diasCredito': diasCredito,
-    });
-    return Cliente.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<Cliente>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/clientes',
+      body: body,
+      enviar: () async {
+        final data = await _post('/clientes', body);
+        return Cliente.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   static Future<Obra> obtenerObra(int id) {
@@ -117,7 +128,7 @@ class ComercialService {
   /// Asesor Comercial's obra-registration flow (`ObraFormScreen`); kept
   /// here rather than `asesor_comercial_service.dart` since it belongs to
   /// this file's `obtenerObra`/`clientesPorObra` domain.
-  static Future<Obra> crearObra({
+  static Future<Obra?> crearObra({
     required String nombre,
     required int clientePrincipalId,
     String? direccion,
@@ -126,8 +137,8 @@ class ComercialService {
     double? longitud,
     String? ciudad,
     String? colonia,
-  }) async {
-    final data = await _post('/obras', {
+  }) {
+    final body = {
       'nombre': nombre,
       'clientePrincipalId': clientePrincipalId,
       if (direccion != null && direccion.isNotEmpty) 'direccion': direccion,
@@ -136,8 +147,17 @@ class ComercialService {
       if (longitud != null) 'longitud': longitud,
       if (ciudad != null && ciudad.isNotEmpty) 'ciudad': ciudad,
       if (colonia != null && colonia.isNotEmpty) 'colonia': colonia,
-    });
-    return Obra.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<Obra>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/obras',
+      body: body,
+      enviar: () async {
+        final data = await _post('/obras', body);
+        return Obra.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   static Future<EstadoCuenta> estadoCuenta(int clienteId) {
@@ -184,35 +204,61 @@ class ComercialService {
 
   /// `resultado` is `'aprobado'` or `'rechazado'`; `motivo` is required by
   /// the backend when rechazando.
-  static Future<void> autorizarPago(int pedidoId, {required String resultado, String? motivo}) {
-    return _post('/pedidos/$pedidoId/autorizaciones/pago', {
+  static Future<bool> autorizarPago(int pedidoId, {required String resultado, String? motivo}) {
+    final body = {
       'resultado': resultado,
       if (motivo != null) 'motivo': motivo,
-    });
+    };
+    return SincronizadorOffline.enviarOEncolarVoid(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/pedidos/$pedidoId/autorizaciones/pago',
+      body: body,
+      enviar: () => _post('/pedidos/$pedidoId/autorizaciones/pago', body),
+    );
   }
 
-  static Future<void> autorizarLogistica(int pedidoId, {required String resultado, String? motivo}) {
-    return _post('/pedidos/$pedidoId/autorizaciones/logistica', {
+  static Future<bool> autorizarLogistica(int pedidoId, {required String resultado, String? motivo}) {
+    final body = {
       'resultado': resultado,
       if (motivo != null) 'motivo': motivo,
-    });
+    };
+    return SincronizadorOffline.enviarOEncolarVoid(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/pedidos/$pedidoId/autorizaciones/logistica',
+      body: body,
+      enviar: () => _post('/pedidos/$pedidoId/autorizaciones/logistica', body),
+    );
   }
 
   /// `POST /pedidos/{id}/enviar-whatsapp-seguimiento` — sends the tracking
   /// link through the approved WhatsApp template. Returns the phone it went
-  /// to, when the backend reports one.
-  static Future<String?> enviarSeguimientoWhatsApp(int pedidoId) async {
-    final data = await _post('/pedidos/$pedidoId/enviar-whatsapp-seguimiento', const {});
-    return data is Map<String, dynamic> ? data['telefono'] as String? : null;
+  /// to, when the backend reports one (`''` when it reported none), or null
+  /// when the write was queued offline.
+  static Future<String?> enviarSeguimientoWhatsApp(int pedidoId) {
+    const body = <String, dynamic>{};
+    return SincronizadorOffline.enviarOEncolar<String>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/pedidos/$pedidoId/enviar-whatsapp-seguimiento',
+      body: body,
+      enviar: () async {
+        final data = await _post('/pedidos/$pedidoId/enviar-whatsapp-seguimiento', body);
+        return data is Map<String, dynamic> ? (data['telefono'] as String? ?? '') : '';
+      },
+    );
   }
 
   static Future<dynamic> _get(String path) async {
     final headers = await AuthService.authHeaders();
     final http.Response response;
     try {
-      response = await http.get(Uri.parse('$_baseUrl$path'), headers: headers);
+      response = await http
+          .get(Uri.parse('$_baseUrl$path'), headers: headers)
+          .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }
@@ -221,13 +267,15 @@ class ComercialService {
     final headers = await AuthService.authHeaders();
     final http.Response response;
     try {
-      response = await http.post(
-        Uri.parse('$_baseUrl$path'),
-        headers: {...headers, 'Content-Type': 'application/json'},
-        body: jsonEncode(body),
-      );
+      response = await http
+          .post(
+            Uri.parse('$_baseUrl$path'),
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          )
+          .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }

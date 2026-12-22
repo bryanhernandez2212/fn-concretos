@@ -484,7 +484,7 @@ class MantenimientoRepository extends ChangeNotifier {
   // Checklists
   // -------------------------------------------------------------------
 
-  Future<Checklist> obtenerOCrearChecklistActual(String unidad) async {
+  Future<Checklist?> obtenerOCrearChecklistActual(String unidad) async {
     final unitObj = unidadPorEconomico(unidad);
     if (unitObj == null) {
       throw Exception('Unidad no encontrada');
@@ -492,6 +492,7 @@ class MantenimientoRepository extends ChangeNotifier {
     final chk = await MantenimientoService.checklistActual(
       vehiculoId: unitObj.vehiculoId,
     );
+    if (chk == null) return null;
     // `POST /checklists/actual` only returns the draft header; the daily
     // answers live in the authoritative detail endpoint. Re-read it so the
     // marks persist across screen re-entries. Fall back to the draft header
@@ -507,7 +508,7 @@ class MantenimientoRepository extends ChangeNotifier {
     return autoritativo;
   }
 
-  Future<Checklist> guardarBorrador(
+  Future<Checklist?> guardarBorrador(
     String checklistId, {
     String? realizo,
     String? fallasObservaciones,
@@ -521,12 +522,13 @@ class MantenimientoRepository extends ChangeNotifier {
       firmaUrl: firmaUrl,
       respuestasSemanales: respuestasSemanales,
     );
+    if (chk == null) return null;
     _upsertChecklist(chk);
     notifyListeners();
     return chk;
   }
 
-  Future<Checklist> registrarRespuestaDiaria({
+  Future<Checklist?> registrarRespuestaDiaria({
     required String checklistId,
     required int itemId,
     required String fechaIso,
@@ -538,20 +540,23 @@ class MantenimientoRepository extends ChangeNotifier {
       fecha: fechaIso,
       cumple: cumple,
     );
+    if (chk == null) return null;
     _upsertChecklist(chk);
     notifyListeners();
     return chk;
   }
 
-  Future<Checklist> enviarChecklist(String checklistId) async {
+  Future<Checklist?> enviarChecklist(String checklistId) async {
     final chk = await MantenimientoService.enviarChecklist(checklistId);
+    if (chk == null) return null;
     _upsertChecklist(chk);
     notifyListeners();
     return chk;
   }
 
-  Future<Checklist> revisarChecklist(String checklistId) async {
+  Future<Checklist?> revisarChecklist(String checklistId) async {
     final chk = await MantenimientoService.revisarChecklist(checklistId);
+    if (chk == null) return null;
     _upsertChecklist(chk);
     notifyListeners();
     return chk;
@@ -570,7 +575,7 @@ class MantenimientoRepository extends ChangeNotifier {
   // Solicitudes
   // -------------------------------------------------------------------
 
-  Future<SolicitudMantenimiento> crearSolicitud({
+  Future<SolicitudMantenimiento?> crearSolicitud({
     required TipoSolicitudMantenimiento tipo,
     required int vehiculoId,
     required String unidad,
@@ -592,6 +597,7 @@ class MantenimientoRepository extends ChangeNotifier {
       datos: datos,
       fotosUrls: fotosUrls,
     );
+    if (sol == null) return null;
     _solicitudes.insert(0, sol);
     notifyListeners();
     return sol;
@@ -611,7 +617,7 @@ class MantenimientoRepository extends ChangeNotifier {
     return sol;
   }
 
-  Future<SolicitudMantenimiento> cambiarEstadoSolicitud(
+  Future<SolicitudMantenimiento?> cambiarEstadoSolicitud(
     String solicitudId,
     EstadoSolicitudMantenimiento nuevoEstado, {
     String? comentario,
@@ -621,6 +627,7 @@ class MantenimientoRepository extends ChangeNotifier {
       estado: nuevoEstado,
       comentarioResolucion: comentario,
     );
+    if (sol == null) return null;
     final idx = _solicitudes.indexWhere((s) => s.id == sol.id);
     if (idx == -1) {
       _solicitudes.insert(0, sol);
@@ -649,12 +656,15 @@ class MantenimientoRepository extends ChangeNotifier {
     }
   }
 
-  /// Persists the global start weekday (Jefe de Mantenimiento only).
-  Future<void> guardarDiaInicio(int dia) async {
+  /// Persists the global start weekday (Jefe de Mantenimiento only). Returns
+  /// true when it was saved now, false when it was queued to be sent later.
+  Future<bool> guardarDiaInicio(int dia) async {
     final cfg = await MantenimientoService.actualizarDiaInicio(dia);
+    if (cfg == null) return false;
     _diaInicioSemana = cfg.diaInicioSemana;
     _configuracionCargada = true;
     notifyListeners();
+    return true;
   }
 
   // -------------------------------------------------------------------

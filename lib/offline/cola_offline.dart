@@ -51,6 +51,11 @@ class ColaOffline {
       )
       .toList();
 
+  /// Every queued operation (hito, evidencia or firma) for [remisionId] —
+  /// the count drives the "por sincronizar" badge on the delivery detail.
+  static List<OperacionPendiente> deRemision(int remisionId) =>
+      _operaciones.where((o) => o.remisionId == remisionId).toList();
+
   /// Adds [op] unless an equivalent one is already queued.
   static Future<void> encolar(OperacionPendiente op) async {
     if (_operaciones.any((o) => o.clave == op.clave)) return;

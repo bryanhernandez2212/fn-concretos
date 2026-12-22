@@ -127,7 +127,7 @@ class _ProgramacionScreenState extends State<ProgramacionScreen> {
     final input = await _abrirProgramar(pedido, fila: fila);
     if (input == null || !mounted) return;
     try {
-      await JefePlantaService.guardarProgramacion(
+      final enviado = await JefePlantaService.guardarProgramacion(
         actual: fila,
         pedidoId: pedido.id,
         plantaId: _contexto?.miPlantaId,
@@ -137,6 +137,13 @@ class _ProgramacionScreenState extends State<ProgramacionScreen> {
         personalRequerido: input.personalRequerido,
       );
       if (!mounted) return;
+      if (!enviado) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       AppSnack.success(
         context,
         input.horaArranque == null
@@ -157,6 +164,13 @@ class _ProgramacionScreenState extends State<ProgramacionScreen> {
     try {
       final r = await JefePlantaService.cambiarEstatus(fila.id, estatus);
       if (!mounted) return;
+      if (r == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       if (estatus == estatusProgramacionAprobado && r.logisticaError != null) {
         AppSnack.info(
           context,

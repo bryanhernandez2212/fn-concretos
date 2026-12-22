@@ -120,7 +120,15 @@ class _GenerarOcScreenState extends State<GenerarOcScreen> {
         facturacionConIva: _conIva,
         lineas: List.of(_lineas),
       );
-      if (mounted) Navigator.of(context).pop(oc);
+      if (!mounted) return;
+      if (oc == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
+      Navigator.of(context).pop(oc);
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
     } catch (_) {

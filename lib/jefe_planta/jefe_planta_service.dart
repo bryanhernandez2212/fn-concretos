@@ -6,6 +6,7 @@ import '../catalogo/planta.dart';
 import '../comercial/pedido.dart';
 import '../config/api_config.dart';
 import '../config/http_client.dart' as http;
+import '../offline/sincronizador_offline.dart';
 
 // Jefe de Planta data, from three backends. Catalogs, labels and status
 // rules are copied from the web panel's bundle:
@@ -647,7 +648,7 @@ class JefePlantaService {
         .toList();
   }
 
-  static Future<SolicitudCompra> crearSolicitud({
+  static Future<SolicitudCompra?> crearSolicitud({
     required String concepto,
     String? area,
     String? motivo,
@@ -655,18 +656,27 @@ class JefePlantaService {
     int? plantaId,
     int? vehiculoId,
     String? cotizacionAdjuntaUrl,
-  }) async {
-    final data =
-        await _send('POST', ApiConfig.finanzas, '/solicitudes-compra', {
-          'concepto': concepto,
-          'area': ?area,
-          'motivo': ?motivo,
-          'montoEstimado': ?montoEstimado,
-          'plantaId': ?plantaId,
-          'vehiculoId': ?vehiculoId,
-          'cotizacionAdjuntaUrl': ?cotizacionAdjuntaUrl,
-        });
-    return SolicitudCompra.fromJson(data as Map<String, dynamic>);
+  }) {
+    final body = <String, dynamic>{
+      'concepto': concepto,
+      'area': ?area,
+      'motivo': ?motivo,
+      'montoEstimado': ?montoEstimado,
+      'plantaId': ?plantaId,
+      'vehiculoId': ?vehiculoId,
+      'cotizacionAdjuntaUrl': ?cotizacionAdjuntaUrl,
+    };
+    return SincronizadorOffline.enviarOEncolar<SolicitudCompra>(
+      baseUrl: ApiConfig.finanzas,
+      metodo: 'POST',
+      ruta: '/solicitudes-compra',
+      body: body,
+      enviar: () async {
+        final data =
+            await _send('POST', ApiConfig.finanzas, '/solicitudes-compra', body);
+        return SolicitudCompra.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// Active proveedores (`GET /proveedores?estatus=activo`), by name.
@@ -695,45 +705,54 @@ class JefePlantaService {
   /// The web's "Generar OC" for an autorizada [solicitud]: destino, planta
   /// and solicitante come from it (vehículo if it has one, else `general`
   /// with its área). Then `PATCH /ordenes-compra/{id}/enviar-autorizacion`.
-  static Future<OrdenCompraGenerada> generarOrdenCompra({
+  static Future<OrdenCompraGenerada?> generarOrdenCompra({
     required SolicitudCompra solicitud,
     required int proveedorId,
     required String condicionPago,
     required bool facturacionConIva,
     required List<LineaOrdenCompra> lineas,
-  }) async {
+  }) {
     final porVehiculo = solicitud.vehiculoId != null;
-    final data =
-        await _send('POST', ApiConfig.finanzas, '/ordenes-compra', {
-              'proveedorId': proveedorId,
-              'solicitudCompraId': solicitud.id,
-              'plantaId': ?solicitud.plantaId,
-              'solicitanteId': ?solicitud.solicitanteId,
-              'condicionPago': condicionPago,
-              'facturacionConIva': facturacionConIva,
-              'destinoTipo': porVehiculo ? 'vehiculo' : 'general',
-              if (porVehiculo) 'vehiculoDestinoId': solicitud.vehiculoId,
-              if (!porVehiculo) 'areaDestino': ?solicitud.area,
-              'items': [for (final l in lineas) l.toJson()],
-            })
-            as Map<String, dynamic>;
-    final id = (data['id'] as num).toInt();
-    final folio = _texto(data['folio']) ?? 'OC #$id';
-    try {
-      await _send(
-        'PATCH',
-        ApiConfig.finanzas,
-        '/ordenes-compra/$id/enviar-autorizacion',
-        const {},
-      );
-      return OrdenCompraGenerada(folio: folio);
-    } on AuthException catch (e) {
-      return OrdenCompraGenerada(
-        folio: folio,
-        avisoEnvio:
-            'La $folio se guardó, pero no se pudo enviar a autorización: ${e.message}. Pide que la envíen desde la web.',
-      );
-    }
+    final body = <String, dynamic>{
+      'proveedorId': proveedorId,
+      'solicitudCompraId': solicitud.id,
+      'plantaId': ?solicitud.plantaId,
+      'solicitanteId': ?solicitud.solicitanteId,
+      'condicionPago': condicionPago,
+      'facturacionConIva': facturacionConIva,
+      'destinoTipo': porVehiculo ? 'vehiculo' : 'general',
+      if (porVehiculo) 'vehiculoDestinoId': solicitud.vehiculoId,
+      if (!porVehiculo) 'areaDestino': ?solicitud.area,
+      'items': [for (final l in lineas) l.toJson()],
+    };
+    return SincronizadorOffline.enviarOEncolar<OrdenCompraGenerada>(
+      baseUrl: ApiConfig.finanzas,
+      metodo: 'POST',
+      ruta: '/ordenes-compra',
+      body: body,
+      enviar: () async {
+        final data =
+            await _send('POST', ApiConfig.finanzas, '/ordenes-compra', body)
+                as Map<String, dynamic>;
+        final id = (data['id'] as num).toInt();
+        final folio = _texto(data['folio']) ?? 'OC #$id';
+        try {
+          await _send(
+            'PATCH',
+            ApiConfig.finanzas,
+            '/ordenes-compra/$id/enviar-autorizacion',
+            const {},
+          );
+          return OrdenCompraGenerada(folio: folio);
+        } on AuthException catch (e) {
+          return OrdenCompraGenerada(
+            folio: folio,
+            avisoEnvio:
+                'La $folio se guardó, pero no se pudo enviar a autorización: ${e.message}. Pide que la envíen desde la web.',
+          );
+        }
+      },
+    );
   }
 
   // --- Ollas --------------------------------------------------------------
@@ -824,14 +843,23 @@ class JefePlantaService {
 
   /// `PATCH /vehiculos/{id}/planta`. The backend answers 409 when the olla
   /// is en ruta; its message is shown as is.
-  static Future<OllaPlanta> moverOlla(int ollaId, int plantaDestinoId) async {
-    final data = await _send(
-      'PATCH',
-      ApiConfig.operaciones,
-      '/vehiculos/$ollaId/planta',
-      {'plantaAsignadaId': plantaDestinoId},
+  static Future<OllaPlanta?> moverOlla(int ollaId, int plantaDestinoId) {
+    final body = <String, dynamic>{'plantaAsignadaId': plantaDestinoId};
+    return SincronizadorOffline.enviarOEncolar<OllaPlanta>(
+      baseUrl: ApiConfig.operaciones,
+      metodo: 'PATCH',
+      ruta: '/vehiculos/$ollaId/planta',
+      body: body,
+      enviar: () async {
+        final data = await _send(
+          'PATCH',
+          ApiConfig.operaciones,
+          '/vehiculos/$ollaId/planta',
+          body,
+        );
+        return OllaPlanta.fromJson(data as Map<String, dynamic>);
+      },
     );
-    return OllaPlanta.fromJson(data as Map<String, dynamic>);
   }
 
   // --- Programación -------------------------------------------------------
@@ -975,7 +1003,7 @@ class JefePlantaService {
 
   /// `POST /programacion-produccion` for a new row, `PUT /{id}` when
   /// [actual] is given (keeping its estatus).
-  static Future<void> guardarProgramacion({
+  static Future<bool> guardarProgramacion({
     ProgramacionPedido? actual,
     required int pedidoId,
     int? plantaId,
@@ -983,7 +1011,7 @@ class JefePlantaService {
     String? horaArranque,
     int? dosificadorId,
     int? personalRequerido,
-  }) async {
+  }) {
     final body = {
       'pedidoId': pedidoId,
       'plantaId': ?(plantaId ?? actual?.plantaId),
@@ -994,40 +1022,64 @@ class JefePlantaService {
       if (actual != null) 'estatus': actual.estatus,
     };
     if (actual == null) {
-      await _send(
-        'POST',
-        ApiConfig.operaciones,
-        '/programacion-produccion',
-        body,
-      );
-    } else {
-      await _send(
-        'PUT',
-        ApiConfig.operaciones,
-        '/programacion-produccion/${actual.id}',
-        body,
+      return SincronizadorOffline.enviarOEncolarVoid(
+        baseUrl: ApiConfig.operaciones,
+        metodo: 'POST',
+        ruta: '/programacion-produccion',
+        body: body,
+        enviar: () async {
+          await _send(
+            'POST',
+            ApiConfig.operaciones,
+            '/programacion-produccion',
+            body,
+          );
+        },
       );
     }
+    return SincronizadorOffline.enviarOEncolarVoid(
+      baseUrl: ApiConfig.operaciones,
+      metodo: 'PUT',
+      ruta: '/programacion-produccion/${actual.id}',
+      body: body,
+      enviar: () async {
+        await _send(
+          'PUT',
+          ApiConfig.operaciones,
+          '/programacion-produccion/${actual.id}',
+          body,
+        );
+      },
+    );
   }
 
   /// `programado`/`aprobado`/`cancelada`. Approving a row tied to a pedido
   /// also approves that pedido's logística authorization in comercial.
-  static Future<CambioEstatusProgramacion> cambiarEstatus(
+  static Future<CambioEstatusProgramacion?> cambiarEstatus(
     int id,
     String estatus,
-  ) async {
-    final data = await _send(
-      'PATCH',
-      ApiConfig.operaciones,
-      '/programacion-produccion/$id/estatus',
-      {'estatus': estatus},
-    );
-    final json = data is Map<String, dynamic>
-        ? data
-        : const <String, dynamic>{};
-    return CambioEstatusProgramacion(
-      logisticaAutorizada: json['logisticaAutorizada'] == true,
-      logisticaError: _texto(json['logisticaError']),
+  ) {
+    final body = {'estatus': estatus};
+    return SincronizadorOffline.enviarOEncolar<CambioEstatusProgramacion>(
+      baseUrl: ApiConfig.operaciones,
+      metodo: 'PATCH',
+      ruta: '/programacion-produccion/$id/estatus',
+      body: body,
+      enviar: () async {
+        final data = await _send(
+          'PATCH',
+          ApiConfig.operaciones,
+          '/programacion-produccion/$id/estatus',
+          body,
+        );
+        final json = data is Map<String, dynamic>
+            ? data
+            : const <String, dynamic>{};
+        return CambioEstatusProgramacion(
+          logisticaAutorizada: json['logisticaAutorizada'] == true,
+          logisticaError: _texto(json['logisticaError']),
+        );
+      },
     );
   }
 
@@ -1066,7 +1118,7 @@ class JefePlantaService {
         _ => http.patch(uri, headers: headers, body: encoded),
       }.timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }

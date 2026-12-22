@@ -114,6 +114,14 @@ class _VisitaCheckinScreenState extends State<VisitaCheckinScreen> {
         metodoCheckin: 'app_movil',
       );
       if (!mounted) return;
+      if (actualizada == null) {
+        // Queued offline: there's no server copy to hand back to
+        // VisitaDetailScreen, so pop without one — the detail screen keeps
+        // its current Visita and refreshes from the list.
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        Navigator.of(context).pop();
+        return;
+      }
       AppSnack.success(context, 'Check-in registrado');
       Navigator.of(context).pop(actualizada);
     } on AuthException catch (e) {

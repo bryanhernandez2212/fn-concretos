@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../auth/auth_service.dart';
-import '../../operaciones/operaciones_service.dart';
+import '../../offline/sincronizador_offline.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/app_feedback.dart';
 import 'delivery_photo_widgets.dart';
@@ -76,35 +76,22 @@ class _DeliveryPhotoScreenState extends State<DeliveryPhotoScreen> {
     }
 
     setState(() => _guardando = true);
-    // Snapshot the pending photos and only remove each one from _photos
-    // once it's actually saved — if a later photo in the batch fails (e.g.
-    // a flaky connection in the field), the ones already uploaded/attached
-    // stay removed, so retrying "Guardar evidencia" doesn't re-upload (and
-    // duplicate) them, only the ones still pending.
+    // Each photo is either uploaded right away or persisted on-device and
+    // queued (see SincronizadorOffline) — so once it's handled it's removed
+    // from _photos. Retrying "Guardar evidencia" only re-processes the ones
+    // still pending after a hard rejection.
     final pendientes = List<XFile>.from(_photos);
     String? errorMessage;
+    var encoladas = 0;
     for (final photo in pendientes) {
       try {
         final bytes = await photo.readAsBytes();
-        final contentType = _contentTypeOf(photo);
-        final extension = contentType.split('/').last;
-        final nombreArchivo =
-            'evidencia_${widget.remisionId}_${DateTime.now().millisecondsSinceEpoch}.$extension';
-        final presigned = await OperacionesService.presignedUploadUrl(
-          carpeta: 'remision-evidencias',
-          nombreArchivo: nombreArchivo,
-          contentType: contentType,
-        );
-        await OperacionesService.subirArchivoPresignado(
-          presigned.uploadUrl,
-          bytes,
-          contentType,
-        );
-        await OperacionesService.agregarArchivo(
+        final subida = await SincronizadorOffline.subirEvidencia(
           widget.remisionId,
-          tipoArchivo: 'foto_evidencia',
-          archivoUrl: presigned.publicUrl,
+          bytes: bytes,
+          contentType: _contentTypeOf(photo),
         );
+        if (!subida) encoladas++;
         if (mounted) setState(() => _photos.remove(photo));
       } on AuthException catch (e) {
         errorMessage = e.message;
@@ -118,7 +105,12 @@ class _DeliveryPhotoScreenState extends State<DeliveryPhotoScreen> {
       AppSnack.error(context, errorMessage);
       return;
     }
-    AppSnack.success(context, 'Evidencia guardada');
+    AppSnack.success(
+      context,
+      encoladas > 0
+          ? 'Evidencia guardada · se subirá al recuperar señal'
+          : 'Evidencia guardada',
+    );
     Navigator.of(context).pop(true);
   }
 

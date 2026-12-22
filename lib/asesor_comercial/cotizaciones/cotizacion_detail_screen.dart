@@ -99,7 +99,14 @@ class _CotizacionDetailScreenState extends State<CotizacionDetailScreen> {
   Future<void> _actualizarEstatus(String estatus) async {
     setState(() => _procesando = true);
     try {
-      await AsesorComercialService.actualizarEstatusCotizacion(_cotizacion.id, estatus: estatus);
+      final enviado = await AsesorComercialService.actualizarEstatusCotizacion(_cotizacion.id, estatus: estatus);
+      if (!mounted) return;
+      if (!enviado) {
+        // Queued offline — re-fetching the cotización would fail too, so
+        // stop here and let it sync later.
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        return;
+      }
       final actualizada = await AsesorComercialService.obtenerCotizacion(_cotizacion.id);
       if (!mounted) return;
       setState(() => _cotizacion = actualizada);
@@ -152,9 +159,13 @@ class _CotizacionDetailScreenState extends State<CotizacionDetailScreen> {
   Future<void> _duplicar() async {
     setState(() => _procesando = true);
     try {
-      await AsesorComercialService.duplicarCotizacion(_cotizacion.id);
+      final duplicada = await AsesorComercialService.duplicarCotizacion(_cotizacion.id);
       if (!mounted) return;
-      AppSnack.success(context, 'Cotización duplicada para renegociar');
+      if (duplicada == null) {
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+      } else {
+        AppSnack.success(context, 'Cotización duplicada para renegociar');
+      }
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
@@ -170,6 +181,10 @@ class _CotizacionDetailScreenState extends State<CotizacionDetailScreen> {
     try {
       final resultado = await AsesorComercialService.enviarWhatsApp(_cotizacion.id);
       if (!mounted) return;
+      if (resultado == null) {
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        return;
+      }
       final telefono = resultado['telefono'] as String?;
       AppSnack.success(
         context,

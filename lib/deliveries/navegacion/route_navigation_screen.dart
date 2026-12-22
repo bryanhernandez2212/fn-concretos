@@ -280,10 +280,15 @@ class _RouteNavigationScreenState extends State<RouteNavigationScreen> {
   }
 
   /// Best-effort: a failed ping just means the next one 15s later tries
-  /// again — not worth interrupting navigation over.
+  /// again. An offline ping is queued by [SincronizadorOffline] instead of
+  /// being lost, and surfaced with an informational notice rather than an
+  /// error.
   Future<void> _enviarPosicionActual(int remisionId, int? vehiculoId) async {
     try {
       final posicion = await geo.Geolocator.getCurrentPosition();
+      // Background ping — best-effort and silent. If offline it's queued and
+      // replayed automatically; surfacing a snackbar here would fire every
+      // 15 seconds for as long as there's no signal.
       await OperacionesService.enviarPosicion(
         remisionId,
         latitud: posicion.latitude,

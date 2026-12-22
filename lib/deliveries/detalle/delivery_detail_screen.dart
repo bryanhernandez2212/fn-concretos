@@ -142,14 +142,17 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
     if (mounted) setState(() {});
   }
 
-  /// Once a queued hito syncs, re-fetch the server state for this remisión —
-  /// the optimistic detail shown while offline is replaced by the real
-  /// (server-stamped) one.
+  /// Once the queue for this remisión drains (hitos, evidencias or firma),
+  /// re-fetch the server state — the optimistic detail shown while offline is
+  /// replaced by the real (server-stamped) one.
   void _alSincronizar() {
     if (!mounted) return;
     final remisionId = widget.remision.remisionId;
     if (remisionId == null) return;
-    if (ColaOffline.hitosDe(remisionId).isEmpty) _refrescarDetalle();
+    if (ColaOffline.deRemision(remisionId).isNotEmpty) return;
+    _refrescarDetalle();
+    _refrescarFirmas();
+    _refrescarArchivos();
   }
 
   void _refrescarFirmas() {
@@ -567,9 +570,9 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
                   textColor: textColor,
                 ),
                 const SizedBox(height: 14),
-                if (ColaOffline.hitosDe(remision.remisionId!).isNotEmpty) ...[
+                if (ColaOffline.deRemision(remision.remisionId!).isNotEmpty) ...[
                   SyncPendienteBanner(
-                    cantidad: ColaOffline.hitosDe(remision.remisionId!).length,
+                    cantidad: ColaOffline.deRemision(remision.remisionId!).length,
                     borderColor: borderColor,
                     textColor: textColor,
                   ),
@@ -692,7 +695,7 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
                         );
                       },
                     ),
-                    if (AuthService.rol == rolOperadorBomba)
+                    if (esOperadorDeBomba(AuthService.rol))
                       OperadorBombaRows(
                         mostrarPrueba:
                             remision.remisionId != null && puedeOperar,

@@ -99,13 +99,20 @@ class _VehiclePendingScreenState extends State<VehiclePendingScreen> {
         evidenciaApertura = presigned.publicUrl;
       }
 
-      await OperacionesService.registrarPendienteVehiculo(
+      final enviado = await OperacionesService.registrarPendienteVehiculo(
         widget.vehiculoId,
         tipoPendiente: _tipo.backendValue,
         descripcion: _descriptionController.text.trim(),
         evidenciaApertura: evidenciaApertura,
       );
       if (!mounted) return;
+      if (!enviado) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       AppSnack.success(context, 'Pendiente reportado');
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {

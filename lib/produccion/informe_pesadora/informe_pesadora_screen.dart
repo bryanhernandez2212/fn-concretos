@@ -147,7 +147,7 @@ class _InformePesadoraScreenState extends State<InformePesadoraScreen> {
         }).toList();
       }
 
-      await ProduccionService.registrarInformePesadora(
+      final enviado = await ProduccionService.registrarInformePesadora(
         widget.remisionId,
         disenoMezclaId: _receta?.disenoMezclaId,
         cementoKg: _cCemento.value,
@@ -169,6 +169,14 @@ class _InformePesadoraScreenState extends State<InformePesadoraScreen> {
       );
 
       if (!mounted) return;
+      if (!enviado) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        Navigator.of(context).pop(true);
+        return;
+      }
       AppSnack.success(context, 'Informe de pesadora registrado');
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {

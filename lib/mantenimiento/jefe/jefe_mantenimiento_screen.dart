@@ -33,10 +33,19 @@ class _JefeChecklistsScreenState extends State<JefeChecklistsScreen> {
   Future<void> _revisar(Checklist c) async {
     setState(() => _revisandoId = c.id);
     try {
-      await widget.repo.revisarChecklist(c.id);
-      if (mounted) {
-        AppSnack.success(context, 'Check list ${c.folio} marcado como revisado');
+      final revisado = await widget.repo.revisarChecklist(c.id);
+      if (!mounted) return;
+      if (revisado == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
       }
+      AppSnack.success(
+        context,
+        'Check list ${c.folio} marcado como revisado',
+      );
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
     } finally {

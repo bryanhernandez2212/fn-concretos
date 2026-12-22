@@ -90,8 +90,15 @@ class _OllasScreenState extends State<OllasScreen> {
     );
     if (destino == null || !mounted) return;
     try {
-      await JefePlantaService.moverOlla(olla.id, destino.id);
+      final movida = await JefePlantaService.moverOlla(olla.id, destino.id);
       if (!mounted) return;
+      if (movida == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       AppSnack.success(
         context,
         '${olla.numeroUnidad} ahora está en ${destino.nombre}',

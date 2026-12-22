@@ -118,6 +118,14 @@ class _ObraFormScreenState extends State<ObraFormScreen> {
         longitud: ubicacion.longitude,
       );
       if (!mounted) return;
+      if (obra == null) {
+        // Queued offline: no server id yet, so the "log the visita right
+        // away" chain (which needs obra.id) can't run — tell the advisor and
+        // stop instead of inventing an id.
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        Navigator.of(context).pop(true);
+        return;
+      }
       AppSnack.success(context, 'Obra registrada');
       // The advisor is usually standing at the site they just registered —
       // offer to log the visita right away instead of making them find

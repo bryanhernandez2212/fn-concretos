@@ -210,4 +210,64 @@ class Remision {
       telefono: telefono,
     );
   }
+
+  /// Serialized form used only by the offline read cache
+  /// (`EntregasService`), so the day's list can still be shown when there's
+  /// no connectivity.
+  Map<String, dynamic> toJson() => {
+    'folio': folio,
+    'cliente': cliente,
+    'obra': obra,
+    'direccion': direccion,
+    'horaProgramada': horaProgramada,
+    'tipoConcreto': tipoConcreto,
+    'volumenM3': volumenM3,
+    'volumenPedidoTotal': volumenPedidoTotal,
+    'volumenPedidoEntregado': volumenPedidoEntregado,
+    'volumenPedidoPendiente': volumenPedidoPendiente,
+    'hitoActual': hitoActual?.name,
+    'soloBomba': soloBomba,
+    'remisionId': remisionId,
+    'destinoLat': destinoLat,
+    'destinoLng': destinoLng,
+    'pedidoId': pedidoId,
+    'clienteId': clienteId,
+    'obraId': obraId,
+    'contactoNombre': contactoNombre,
+    'contactoCargo': contactoCargo,
+    'telefono': telefono,
+  };
+
+  factory Remision.fromJson(Map<String, dynamic> json) {
+    final hitoName = json['hitoActual'] as String?;
+    return Remision(
+      folio: json['folio'] as String,
+      cliente: json['cliente'] as String,
+      obra: json['obra'] as String,
+      direccion: json['direccion'] as String,
+      horaProgramada: json['horaProgramada'] as String,
+      tipoConcreto: json['tipoConcreto'] as String,
+      volumenM3: (json['volumenM3'] as num).toDouble(),
+      volumenPedidoTotal: (json['volumenPedidoTotal'] as num).toDouble(),
+      volumenPedidoEntregado: (json['volumenPedidoEntregado'] as num).toDouble(),
+      volumenPedidoPendiente: (json['volumenPedidoPendiente'] as num)
+          .toDouble(),
+      hitoActual: hitoName == null
+          ? null
+          : HitoEntrega.values.firstWhere(
+              (h) => h.name == hitoName,
+              orElse: () => HitoEntrega.cargandoPlanta,
+            ),
+      soloBomba: json['soloBomba'] as bool? ?? false,
+      remisionId: (json['remisionId'] as num?)?.toInt(),
+      destinoLat: (json['destinoLat'] as num).toDouble(),
+      destinoLng: (json['destinoLng'] as num).toDouble(),
+      pedidoId: (json['pedidoId'] as num).toInt(),
+      clienteId: (json['clienteId'] as num).toInt(),
+      obraId: (json['obraId'] as num).toInt(),
+      contactoNombre: json['contactoNombre'] as String?,
+      contactoCargo: json['contactoCargo'] as String?,
+      telefono: json['telefono'] as String?,
+    );
+  }
 }

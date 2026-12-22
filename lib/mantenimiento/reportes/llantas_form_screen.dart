@@ -87,6 +87,14 @@ class _LlantasFormScreenState extends State<LlantasFormScreen> {
         },
       );
       if (!mounted) return;
+      if (sol == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        Navigator.of(context).pop(true);
+        return;
+      }
       AppSnack.success(context, 'Solicitud ${sol.folio} enviada al jefe');
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {

@@ -139,6 +139,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         empleado,
         presigned.publicUrl,
       );
+      if (actualizado == null) {
+        if (mounted) {
+          AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        }
+        return;
+      }
       if (mounted) setState(() => _empleado = actualizado);
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);

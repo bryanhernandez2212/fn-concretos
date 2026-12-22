@@ -27,6 +27,15 @@ class _AbrirTurnoScreenState extends State<AbrirTurnoScreen> {
   final _telefono = TextEditingController();
   final _solicitadoPor = TextEditingController();
   final _observaciones = TextEditingController();
+  final _tuberiaVertical = TextEditingController();
+  final _tuberiaHorizontal = TextEditingController();
+  final _tuberiaTotal = TextEditingController();
+  final _premezclador = TextEditingController();
+
+  /// "propio" (default) or "renta". Only "renta" enables [premezclador].
+  String _tipoTurno = 'propio';
+  TimeOfDay? _horaCitada;
+  TimeOfDay? _horaAc;
 
   late final Future<BombaPropia?> _bombaFuture = TurnoBombeoService.miBomba();
   bool _enviando = false;
@@ -42,6 +51,10 @@ class _AbrirTurnoScreenState extends State<AbrirTurnoScreen> {
       _telefono,
       _solicitadoPor,
       _observaciones,
+      _tuberiaVertical,
+      _tuberiaHorizontal,
+      _tuberiaTotal,
+      _premezclador,
     ]) {
       c.dispose();
     }
@@ -51,6 +64,26 @@ class _AbrirTurnoScreenState extends State<AbrirTurnoScreen> {
   String _hoy() {
     final d = DateTime.now();
     return '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
+
+  String? _horaTexto(TimeOfDay? h) => h == null
+      ? null
+      : '${h.hour.toString().padLeft(2, '0')}:${h.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _elegirHora(bool esCitada) async {
+    final actual = esCitada ? _horaCitada : _horaAc;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: actual ?? TimeOfDay.now(),
+    );
+    if (picked == null) return;
+    setState(() {
+      if (esCitada) {
+        _horaCitada = picked;
+      } else {
+        _horaAc = picked;
+      }
+    });
   }
 
   Future<void> _enviar(BombaPropia bomba) async {
@@ -69,7 +102,14 @@ class _AbrirTurnoScreenState extends State<AbrirTurnoScreen> {
         vehiculoBombaId: bomba.id,
         conductorBombaId: idEmpleado,
         fecha: _hoy(),
+        tipoTurno: _tipoTurno,
         horometroInicio: leerNumero(_horometro),
+        horaCitada: _horaTexto(_horaCitada),
+        horaAc: _horaTexto(_horaAc),
+        metrosTuberiaVertical: leerNumero(_tuberiaVertical),
+        metrosTuberiaHorizontal: leerNumero(_tuberiaHorizontal),
+        metrosTuberiaTotal: leerNumero(_tuberiaTotal),
+        premezclador: _tipoTurno == 'renta' ? leerTexto(_premezclador) : null,
         auxiliarNombre: leerTexto(_auxiliar),
         clienteNombre: leerTexto(_cliente),
         direccionObra: leerTexto(_direccion),
@@ -79,6 +119,13 @@ class _AbrirTurnoScreenState extends State<AbrirTurnoScreen> {
         observaciones: leerTexto(_observaciones),
       );
       if (!mounted) return;
+      if (turno == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       AppSnack.success(context, 'Turno ${turno.folio} abierto');
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
@@ -112,6 +159,97 @@ class _AbrirTurnoScreenState extends State<AbrirTurnoScreen> {
             : TextCapitalization.none,
         decoration: campoTurno(context, label, hint: hint),
         validator: validator,
+      ),
+    );
+  }
+
+  /// Tappable "HH:mm" field backed by [showTimePicker] — mirrors the paper's
+  /// CITADO/AC columns.
+  Widget _selectorHora(String label, TimeOfDay? valor, bool esCitada) {
+    final texto = _horaTexto(valor);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _elegirHora(esCitada),
+        child: InputDecorator(
+          decoration: campoTurno(context, label, prefixIcon: const Icon(Icons.schedule)),
+          child: Text(
+            texto ?? '—',
+            style: TextStyle(
+              color: texto == null
+                  ? AppColors.mutedText(context, alpha: 0.4)
+                  : AppColors.text(context),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Tipo de turno selector — "propio" (default) or "renta".
+  Widget _selectorTipoTurno() {
+    final textColor = AppColors.text(context);
+    final mutedColor = AppColors.mutedText(context);
+    Widget opcion(String valor, String label, IconData icon) {
+      final sel = _tipoTurno == valor;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => setState(() => _tipoTurno = valor),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: BoxDecoration(
+              color: sel ? AppColors.accent : AppColors.border(context, alpha: 0.06),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              children: [
+                Icon(icon, size: 20, color: sel ? AppColors.onAccent : mutedColor),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: sel ? AppColors.onAccent : textColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Tipo de turno',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: textColor,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              opcion('propio', 'Propio', Icons.water_drop_outlined),
+              const SizedBox(width: 10),
+              opcion('renta', 'Renta', Icons.handyman_outlined),
+            ],
+          ),
+          if (_tipoTurno == 'renta') ...[
+            const SizedBox(height: 8),
+            Text(
+              'Renta: FN solo presta la pluma y el concreto es de un tercero. Capturarás cada viaje a mano, sin remisión.',
+              style: TextStyle(fontSize: 12.5, color: mutedColor),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -185,6 +323,7 @@ class _AbrirTurnoScreenState extends State<AbrirTurnoScreen> {
                   ),
                 ],
                 const SizedBox(height: 20),
+                _selectorTipoTurno(),
                 _campo(
                   _horometro,
                   'Horómetro de inicio',
@@ -193,7 +332,55 @@ class _AbrirTurnoScreenState extends State<AbrirTurnoScreen> {
                   ),
                   validator: validarNumeroOpcional,
                 ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _selectorHora('Hora citada', _horaCitada, true),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: _selectorHora('Hora AC', _horaAc, false)),
+                  ],
+                ),
                 _campo(_auxiliar, 'Auxiliar (opcional)'),
+                if (_tipoTurno == 'renta')
+                  _campo(
+                    _premezclador,
+                    'Premezclador (opcional)',
+                    hint: 'Concreto de un tercero',
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  'Tubería de bombeo (opcional)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _campo(
+                  _tuberiaVertical,
+                  'Tubería vertical (m)',
+                  keyboard: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  validator: validarNumeroOpcional,
+                ),
+                _campo(
+                  _tuberiaHorizontal,
+                  'Tubería horizontal (m)',
+                  keyboard: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  validator: validarNumeroOpcional,
+                ),
+                _campo(
+                  _tuberiaTotal,
+                  'Tubería total (m)',
+                  keyboard: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  validator: validarNumeroOpcional,
+                ),
                 const SizedBox(height: 8),
                 Text(
                   'Datos del servicio (opcional)',

@@ -111,6 +111,13 @@ class _DisenoDetailScreenState extends State<DisenoDetailScreen> {
     try {
       final validado = await LaboratorioService.validarDiseno(_diseno.id);
       if (!mounted) return;
+      if (validado == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       _huboCambios = true;
       setState(() {
         _diseno = validado;

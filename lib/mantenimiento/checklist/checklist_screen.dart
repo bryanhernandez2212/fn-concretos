@@ -151,11 +151,17 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
     final c = _checklist;
     if (c == null || c.esSoloLectura) return;
     try {
-      await widget.repo.guardarBorrador(
+      final guardado = await widget.repo.guardarBorrador(
         c.id,
         realizo: _realizoCtrl.text,
         fallasObservaciones: _obsCtrl.text,
       );
+      if (guardado == null && mounted) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+      }
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
     }
@@ -167,10 +173,16 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
     final c = _checklist;
     if (c == null || c.esSoloLectura) return;
     try {
-      await widget.repo.guardarBorrador(
+      final guardado = await widget.repo.guardarBorrador(
         c.id,
         respuestasSemanales: _construirSemanales(c),
       );
+      if (guardado == null && mounted) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+      }
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
     }
@@ -231,6 +243,15 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
         fechaIso: fechaIso,
         cumple: nuevoValor,
       );
+      if (updated == null) {
+        if (mounted) {
+          AppSnack.info(
+            context,
+            'Sin conexión · se guardó y se sincronizará automáticamente',
+          );
+        }
+        return;
+      }
       final ahoraRevisados = updated.revisadosEnFecha(fechaIso);
       if (mounted &&
           antesRevisados < totalDiarias &&
@@ -269,7 +290,16 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
       lectura: item.requiereLectura ? list[idx].lectura : null,
     );
     try {
-      await widget.repo.guardarBorrador(c.id, respuestasSemanales: list);
+      final guardado = await widget.repo.guardarBorrador(
+        c.id,
+        respuestasSemanales: list,
+      );
+      if (guardado == null && mounted) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+      }
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
     }
@@ -299,8 +329,19 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
         contentType: 'image/png',
         bytes: firmaBytes,
       );
-      await widget.repo.guardarBorrador(latest.id, firmaUrl: firmaUrl);
-      if (mounted) AppSnack.success(context, 'Firma guardada');
+      final guardado = await widget.repo.guardarBorrador(
+        latest.id,
+        firmaUrl: firmaUrl,
+      );
+      if (!mounted) return;
+      if (guardado == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
+      AppSnack.success(context, 'Firma guardada');
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
     } finally {
@@ -374,14 +415,21 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
     setState(() => _enviando = true);
     try {
       _debounce?.cancel();
-      await widget.repo.guardarBorrador(
+      final guardado = await widget.repo.guardarBorrador(
         latest.id,
         realizo: _realizoCtrl.text,
         fallasObservaciones: _obsCtrl.text,
         respuestasSemanales: _construirSemanales(latest),
       );
-      await widget.repo.enviarChecklist(latest.id);
+      final enviado = await widget.repo.enviarChecklist(latest.id);
       if (!mounted) return;
+      if (guardado == null || enviado == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       AppSnack.success(context, 'Check list enviado al jefe de mantenimiento');
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);

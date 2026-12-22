@@ -75,8 +75,15 @@ class _JefeConfiguracionScreenState extends State<JefeConfiguracionScreen> {
     if (dia == null || dia == widget.repo.diaInicioSemana) return;
     setState(() => _guardando = true);
     try {
-      await widget.repo.guardarDiaInicio(dia);
+      final guardadoAhora = await widget.repo.guardarDiaInicio(dia);
       if (!mounted) return;
+      if (!guardadoAhora) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       setState(() => _seleccion = widget.repo.diaInicioSemana);
       AppSnack.success(
         context,

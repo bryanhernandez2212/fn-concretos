@@ -327,7 +327,7 @@ class _RegistrarCombustibleSheetState
         );
         evidenciaUrl = presigned.publicUrl;
       }
-      await OperacionesService.registrarCombustible(
+      final registro = await OperacionesService.registrarCombustible(
         widget.vehiculoId,
         litrosCargados: litros,
         odometroKm: odometro,
@@ -335,6 +335,13 @@ class _RegistrarCombustibleSheetState
         evidenciaUrl: evidenciaUrl,
       );
       if (!mounted) return;
+      if (registro == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       AppSnack.success(context, 'Carga registrada');
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {

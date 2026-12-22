@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../config/http_client.dart' as http;
 import '../auth/auth_service.dart';
 import '../config/api_config.dart';
+import '../offline/sincronizador_offline.dart';
 import '../operaciones/remision_tracking.dart';
 import 'informe_pesadora/informe_pesadora_receta.dart';
 
@@ -54,7 +55,7 @@ class ProduccionService {
   /// passing the totals — the backend knows nothing about individual loads.
   /// `ajustadoManualmente` is always true: every capture via this form is
   /// a real manual read, never an automated or theoretical value.
-  static Future<void> registrarInformePesadora(
+  static Future<bool> registrarInformePesadora(
     int remisionId, {
     int? disenoMezclaId,
     required double cementoKg,
@@ -92,7 +93,15 @@ class ProduccionService {
       'tma': tma,
       'ajustadoManualmente': true,
     };
-    return _post('/remisiones/$remisionId/informe-pesadora', body);
+    return SincronizadorOffline.enviarOEncolarVoid(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/remisiones/$remisionId/informe-pesadora',
+      body: body,
+      enviar: () async {
+        await _post('/remisiones/$remisionId/informe-pesadora', body);
+      },
+    );
   }
 
   static Future<dynamic> _get(String path) async {
@@ -123,7 +132,7 @@ class ProduccionService {
           )
           .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }

@@ -4,12 +4,18 @@ import '../../operaciones/orden_trabajo_bombeo.dart';
 import '../../operaciones/remision_tracking.dart';
 import '../../vehicle/vehiculo_service.dart';
 
-/// The open turno plus the remisiones linked to it.
+/// The open turno plus the remisiones linked to it (or, on a "renta" turno,
+/// the manual trips the operator captured instead).
 class TurnoBombeoActual {
   final OrdenTrabajoBombeo? turno;
   final List<RemisionResumen> remisiones;
+  final List<RemisionManual> remisionesManuales;
 
-  const TurnoBombeoActual({required this.turno, required this.remisiones});
+  const TurnoBombeoActual({
+    required this.turno,
+    required this.remisiones,
+    this.remisionesManuales = const [],
+  });
 }
 
 /// The bomba a turno gets opened on, with its unit number for display.
@@ -36,6 +42,17 @@ class TurnoBombeoService {
     final turno = await OperacionesService.turnoBombeoAbierto(idEmpleado);
     if (turno == null) {
       return const TurnoBombeoActual(turno: null, remisiones: []);
+    }
+
+    // A "renta" turno has no real remisiones — the operator's trips are
+    // captured by hand instead (see `remisiones-manuales`).
+    if (turno.esRenta) {
+      final manuales = await OperacionesService.remisionesManuales(turno.id);
+      return TurnoBombeoActual(
+        turno: turno,
+        remisiones: const [],
+        remisionesManuales: manuales,
+      );
     }
 
     final todas = await OperacionesService.remisionesPorConductorBomba(

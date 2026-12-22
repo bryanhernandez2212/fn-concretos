@@ -3,7 +3,11 @@
 /// `deliveries/entregas_service.dart` needs to build today's delivery list.
 class ProgramacionProduccion {
   final int id;
-  final int pedidoId;
+
+  /// The pedido this row schedules. Null on a "previa" row (one tied to a
+  /// cotización instead), same case [ProgramacionFila] tolerates — such a row
+  /// has no delivery to build, so callers skip it.
+  final int? pedidoId;
   final String horaArranque;
   final String estatus;
 
@@ -16,13 +20,25 @@ class ProgramacionProduccion {
 
   factory ProgramacionProduccion.fromJson(Map<String, dynamic> json) {
     return ProgramacionProduccion(
-      id: json['id'] as int,
-      pedidoId: json['pedidoId'] as int,
+      id: _parseInt(json['id']),
+      pedidoId: _parseIntOrNull(json['pedidoId']),
       horaArranque: json['horaArranque'] as String? ?? '',
       estatus: json['estatus'] as String? ?? '',
     );
   }
 }
+
+/// Same tolerant parsing as `comercial/pedido.dart` — the backend can serialize
+/// `Long` fields as JSON strings, and a cast that throws here would take down
+/// the whole screen rather than skipping one row.
+int _parseInt(dynamic value, {int fallback = 0}) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? fallback;
+  return fallback;
+}
+
+int? _parseIntOrNull(dynamic value) => value == null ? null : _parseInt(value);
 
 /// Mirrors `AsignacionResponse` — just enough to tell whether the logged-in
 /// conductor is the one assigned to a pedido (see

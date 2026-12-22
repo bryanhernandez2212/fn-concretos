@@ -151,14 +151,39 @@ class TurnoActivoCard extends StatelessWidget {
         (Icons.local_shipping_outlined, 'Bomba', unidad)
       else if (turno.vehiculoBombaId != null)
         (Icons.local_shipping_outlined, 'Bomba', '#${turno.vehiculoBombaId}'),
+      (Icons.category_outlined, 'Tipo', turno.esRenta ? 'Renta' : 'Propio'),
       if (turno.fecha != null)
         (Icons.calendar_today_outlined, 'Fecha', turno.fecha!),
+      if (turno.horaCitada != null && turno.horaCitada!.isNotEmpty)
+        (Icons.schedule, 'Hora citada', turno.horaCitada!),
+      if (turno.horaAc != null && turno.horaAc!.isNotEmpty)
+        (Icons.schedule, 'Hora AC', turno.horaAc!),
       if (turno.horometroInicio != null)
         (
           Icons.speed_outlined,
           'Horómetro inicio',
           _numero(turno.horometroInicio!),
         ),
+      if (turno.metrosTuberiaVertical != null)
+        (
+          Icons.straighten_outlined,
+          'Tubería vertical',
+          '${_numero(turno.metrosTuberiaVertical!)} m',
+        ),
+      if (turno.metrosTuberiaHorizontal != null)
+        (
+          Icons.straighten_outlined,
+          'Tubería horizontal',
+          '${_numero(turno.metrosTuberiaHorizontal!)} m',
+        ),
+      if (turno.metrosTuberiaTotal != null)
+        (
+          Icons.straighten_outlined,
+          'Tubería total',
+          '${_numero(turno.metrosTuberiaTotal!)} m',
+        ),
+      if (turno.premezclador != null && turno.premezclador!.isNotEmpty)
+        (Icons.factory_outlined, 'Premezclador', turno.premezclador!),
       (
         Icons.receipt_long_outlined,
         'Remisiones',
@@ -257,6 +282,80 @@ class TurnoActivoCard extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: mutedColor),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One manually-captured trip on a "renta" turno: folio, m³, its current
+/// hito, and a button to advance it to the next one (hidden once completado).
+class TurnoRemisionManualTile extends StatelessWidget {
+  final RemisionManual remision;
+  final bool avanzando;
+  final VoidCallback onAvanzar;
+
+  const TurnoRemisionManualTile({
+    super.key,
+    required this.remision,
+    required this.avanzando,
+    required this.onAvanzar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textColor = AppColors.text(context);
+    final mutedColor = AppColors.mutedText(context);
+    final hito = remision.hito;
+    final siguiente = remision.siguienteHito;
+    final metros = remision.metrosM3;
+    final completado = hito == HitoManual.completado;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Icon(
+            completado ? Icons.check_circle : Icons.local_shipping_outlined,
+            size: 20,
+            color: completado ? AppColors.success : AppColors.accent,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  remision.folioManual.isEmpty
+                      ? 'Viaje #${remision.id}'
+                      : remision.folioManual,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${hito.label} · ${metros == null ? 'Sin m³' : '${_numero(metros)} m³'}',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: completado ? AppColors.success : mutedColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (siguiente != null)
+            avanzando
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : TextButton(
+                    onPressed: onAvanzar,
+                    child: Text('A ${siguiente.label.toLowerCase()}'),
+                  ),
         ],
       ),
     );

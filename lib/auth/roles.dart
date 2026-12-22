@@ -50,12 +50,28 @@ const catalogoRoles = [
 /// submission, since `InformePesadora` has no backend service yet, per
 /// vistas.md) and, once a Remisión exists, the real prueba-de-concreto-fresco
 /// form (see `deliveries/detalle/delivery_detail_screen.dart`).
-const rolesConAppMovil = {'Operador de Olla', 'Operador de Bomba'};
+const rolesConAppMovil = {
+  'Operador de Olla',
+  'Operador de Bomba',
+  'Operador de Bomba y Olla',
+};
 
 /// The bomba operator rides the same Remisión flow as the olla driver, but
 /// is linked to it by `conductorBombaId` instead of `conductorId`, and also
 /// gets the "Turno de bombeo" tab.
 const rolOperadorBomba = 'Operador de Bomba';
+
+/// Some accounts combine both field jobs under one role: the same person
+/// drives the olla and operates the bomba. That account must behave exactly
+/// like [rolOperadorBomba] everywhere (Remisión by `conductorBombaId` + the
+/// "Turno de bombeo" tab), so all bomba gating goes through
+/// [esOperadorDeBomba] instead of comparing against a single name.
+const rolOperadorBombaYOlla = 'Operador de Bomba y Olla';
+
+/// True for any role that operates the bomba — the bomba-only role or the
+/// combined bomba-and-olla one.
+bool esOperadorDeBomba(String? rol) =>
+    rol == rolOperadorBomba || rol == rolOperadorBombaYOlla;
 
 /// Quality / mix-design role routed to `LaboratorioHomeScreen`.
 const rolLaboratorio = 'Laboratorio';

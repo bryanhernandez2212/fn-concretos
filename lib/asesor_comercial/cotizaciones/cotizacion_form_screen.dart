@@ -630,51 +630,60 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
           ? null
           : double.tryParse(_descuentoController.text.trim());
 
+      final bool encolada;
       if (widget.esEdicion) {
-        await AsesorComercialService.actualizarCotizacion(
-          widget.cotizacion!.id,
-          clienteId: _clienteId!,
-          plantaId: _plantaId!,
-          productos: productos,
-          obraId: _obraId,
-          contactoId: _contactoId,
-          asesorId: _asesorId,
-          tipoServicio: tipoServicio,
-          formaPago: formaPago,
-          requiereFactura: _requiereFactura,
-          fechaSuministroEstimada: _fechaSuministro,
-          horarioEntrega: _horarioEntrega,
-          elementoConstructivoId: _elementoConstructivoId,
-          porcentajeDescuento: porcentajeDescuento,
-          observaciones: _observacionesController.text.trim().isEmpty
-              ? null
-              : _observacionesController.text.trim(),
-        );
+        encolada =
+            await AsesorComercialService.actualizarCotizacion(
+              widget.cotizacion!.id,
+              clienteId: _clienteId!,
+              plantaId: _plantaId!,
+              productos: productos,
+              obraId: _obraId,
+              contactoId: _contactoId,
+              asesorId: _asesorId,
+              tipoServicio: tipoServicio,
+              formaPago: formaPago,
+              requiereFactura: _requiereFactura,
+              fechaSuministroEstimada: _fechaSuministro,
+              horarioEntrega: _horarioEntrega,
+              elementoConstructivoId: _elementoConstructivoId,
+              porcentajeDescuento: porcentajeDescuento,
+              observaciones: _observacionesController.text.trim().isEmpty
+                  ? null
+                  : _observacionesController.text.trim(),
+            ) ==
+            null;
       } else {
-        await AsesorComercialService.crearCotizacion(
-          clienteId: _clienteId!,
-          plantaId: _plantaId!,
-          productos: productos,
-          obraId: _obraId,
-          contactoId: _contactoId,
-          asesorId: _asesorId,
-          tipoServicio: tipoServicio,
-          formaPago: formaPago,
-          requiereFactura: _requiereFactura,
-          fechaSuministroEstimada: _fechaSuministro,
-          horarioEntrega: _horarioEntrega,
-          elementoConstructivoId: _elementoConstructivoId,
-          porcentajeDescuento: porcentajeDescuento,
-          observaciones: _observacionesController.text.trim().isEmpty
-              ? null
-              : _observacionesController.text.trim(),
-        );
+        encolada =
+            await AsesorComercialService.crearCotizacion(
+              clienteId: _clienteId!,
+              plantaId: _plantaId!,
+              productos: productos,
+              obraId: _obraId,
+              contactoId: _contactoId,
+              asesorId: _asesorId,
+              tipoServicio: tipoServicio,
+              formaPago: formaPago,
+              requiereFactura: _requiereFactura,
+              fechaSuministroEstimada: _fechaSuministro,
+              horarioEntrega: _horarioEntrega,
+              elementoConstructivoId: _elementoConstructivoId,
+              porcentajeDescuento: porcentajeDescuento,
+              observaciones: _observacionesController.text.trim().isEmpty
+                  ? null
+                  : _observacionesController.text.trim(),
+            ) ==
+            null;
       }
       if (!mounted) return;
-      AppSnack.success(
-        context,
-        widget.esEdicion ? 'Cotización actualizada' : 'Cotización creada',
-      );
+      if (encolada) {
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+      } else {
+        AppSnack.success(
+          context,
+          widget.esEdicion ? 'Cotización actualizada' : 'Cotización creada',
+        );
+      }
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);

@@ -81,6 +81,13 @@ class MantenimientoOperadorScreen extends StatelessWidget {
       try {
         final chk = await repo.obtenerOCrearChecklistActual(unidad);
         if (!context.mounted) return;
+        if (chk == null) {
+          AppSnack.info(
+            context,
+            'Sin conexión · se guardó y se sincronizará automáticamente',
+          );
+          return;
+        }
         await Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => ChecklistScreen(checklistId: chk.id, repo: repo),

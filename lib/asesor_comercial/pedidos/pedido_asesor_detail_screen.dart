@@ -93,10 +93,14 @@ class _PedidoAsesorDetailScreenState extends State<PedidoAsesorDetailScreen> {
     try {
       final telefono = await ComercialService.enviarSeguimientoWhatsApp(_pedido.id);
       if (!mounted) return;
-      AppSnack.success(
-        context,
-        telefono == null ? 'Seguimiento enviado por WhatsApp' : 'Seguimiento enviado por WhatsApp a $telefono',
-      );
+      if (telefono == null) {
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+      } else {
+        AppSnack.success(
+          context,
+          telefono.isEmpty ? 'Seguimiento enviado por WhatsApp' : 'Seguimiento enviado por WhatsApp a $telefono',
+        );
+      }
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
     } catch (_) {
@@ -111,6 +115,10 @@ class _PedidoAsesorDetailScreenState extends State<PedidoAsesorDetailScreen> {
     try {
       final prefactura = await FinanzasService.generarPrefacturaPedido(_pedido.id);
       if (!mounted) return;
+      if (prefactura == null) {
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        return;
+      }
       AppSnack.success(context, 'Prefactura ${prefactura.folio} generada por \$${_moneda.format(prefactura.montoTotal)}');
       await _cargarPrefacturas();
     } on AuthException catch (e) {
@@ -126,6 +134,10 @@ class _PedidoAsesorDetailScreenState extends State<PedidoAsesorDetailScreen> {
     setState(() => _abriendoPrefacturaId = prefactura.id);
     try {
       final liga = await FinanzasService.ligaPublicaPrefactura(prefactura.id);
+      if (liga == null) {
+        if (mounted) AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        return;
+      }
       final abierta = await launchUrl(liga, mode: LaunchMode.externalApplication);
       if (!abierta && mounted) AppSnack.error(context, 'No se pudo abrir la prefactura');
     } on AuthException catch (e) {

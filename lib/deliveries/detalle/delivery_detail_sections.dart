@@ -128,8 +128,8 @@ class SyncPendienteBanner extends StatelessWidget {
           Expanded(
             child: Text(
               cantidad == 1
-                  ? '1 hito por sincronizar (sin conexión)'
-                  : '$cantidad hitos por sincronizar (sin conexión)',
+                  ? '1 cambio por sincronizar (sin conexión)'
+                  : '$cantidad cambios por sincronizar (sin conexión)',
               style: TextStyle(
                 color: textColor,
                 fontSize: 12.5,

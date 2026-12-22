@@ -87,6 +87,14 @@ class _SiniestroFormScreenState extends State<SiniestroFormScreen> {
         },
       );
       if (!mounted) return;
+      if (sol == null) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        Navigator.of(context).pop(true);
+        return;
+      }
       AppSnack.success(context, 'Siniestro ${sol.folio} enviado al jefe');
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {

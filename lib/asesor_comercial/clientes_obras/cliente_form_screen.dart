@@ -60,6 +60,13 @@ class _ClienteFormScreenState extends State<ClienteFormScreen> {
         asesorAsignadoId: asesor?.id,
       );
       if (!mounted) return;
+      if (cliente == null) {
+        // Queued offline: no server id yet, so popping a [Cliente] for the
+        // caller to continue with isn't possible — tell the advisor and stop.
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        Navigator.of(context).pop();
+        return;
+      }
       AppSnack.success(context, 'Cliente registrado');
       Navigator.of(context).pop(cliente);
     } on AuthException catch (e) {
