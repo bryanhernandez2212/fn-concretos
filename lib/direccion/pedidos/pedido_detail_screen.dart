@@ -133,8 +133,11 @@ class _PedidoDetailScreenState extends State<PedidoDetailScreen> {
   Future<void> _autorizarPago(String resultado, {String? motivo}) async {
     setState(() => _submitting = true);
     try {
-      await ComercialService.autorizarPago(widget.pedido.id, resultado: resultado, motivo: motivo);
+      final enviado = await ComercialService.autorizarPago(widget.pedido.id, resultado: resultado, motivo: motivo);
       if (!mounted) return;
+      if (!enviado) {
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+      }
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       if (!mounted) return;
@@ -146,8 +149,11 @@ class _PedidoDetailScreenState extends State<PedidoDetailScreen> {
   Future<void> _autorizarLogistica(String resultado, {String? motivo}) async {
     setState(() => _submitting = true);
     try {
-      await ComercialService.autorizarLogistica(widget.pedido.id, resultado: resultado, motivo: motivo);
+      final enviado = await ComercialService.autorizarLogistica(widget.pedido.id, resultado: resultado, motivo: motivo);
       if (!mounted) return;
+      if (!enviado) {
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+      }
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       if (!mounted) return;

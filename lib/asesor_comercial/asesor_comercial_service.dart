@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../config/http_client.dart' as http;
 import '../auth/auth_service.dart';
 import '../config/api_config.dart';
+import '../offline/sincronizador_offline.dart';
 import '../comercial/pedido.dart';
 import 'asesor.dart';
 import 'cotizaciones/cotizacion.dart';
@@ -31,6 +32,7 @@ const permisoAdministrarPreciosCatalogo = 'catalogo.precios.administrar';
 /// cached anywhere.
 class AsesorComercialService {
   static const _baseUrl = ApiConfig.comercial;
+  static const _timeout = Duration(seconds: 20);
 
   /// Resolves the logged-in advisor's own `Asesor` row via `GET
   /// /asesores/me`, which answers off the bearer token itself. A 404 means
@@ -41,9 +43,11 @@ class AsesorComercialService {
     final headers = await AuthService.authHeaders();
     final http.Response response;
     try {
-      response = await http.get(Uri.parse('$_baseUrl/asesores/me'), headers: headers);
+      response = await http
+          .get(Uri.parse('$_baseUrl/asesores/me'), headers: headers)
+          .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     if (response.statusCode == 404) return null;
     return Asesor.fromJson(_handleResponse(response) as Map<String, dynamic>);
@@ -64,7 +68,7 @@ class AsesorComercialService {
   /// that already exist), so this backs `VisitaFormScreen`, reached right
   /// after registering a new Obra — the advisor's next step is usually to
   /// log the visita they're already standing at that site for.
-  static Future<Visita> crearVisita({
+  static Future<Visita?> crearVisita({
     required int asesorId,
     required int obraId,
     required int clienteId,
@@ -73,8 +77,8 @@ class AsesorComercialService {
     String? contactoNombre,
     String? contactoTelefono,
     double? volumenAproximado,
-  }) async {
-    final data = await _post('/visitas', {
+  }) {
+    final body = {
       'asesorId': asesorId,
       'obraId': obraId,
       'clienteId': clienteId,
@@ -83,15 +87,24 @@ class AsesorComercialService {
       if (contactoNombre != null && contactoNombre.isNotEmpty) 'contactoNombre': contactoNombre,
       if (contactoTelefono != null && contactoTelefono.isNotEmpty) 'contactoTelefono': contactoTelefono,
       if (volumenAproximado != null) 'volumenAproximado': volumenAproximado,
-    });
-    return Visita.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<Visita>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/visitas',
+      body: body,
+      enviar: () async {
+        final data = await _post('/visitas', body);
+        return Visita.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// Registers a geolocated check-in for a visita. No permission requirement
   /// is documented for this beyond being logged in as the assigned asesor —
   /// unlike `OperacionesService`'s `remisiones.operar` gate, there's no
   /// analogous permission for visitas in the Asesor Comercial permission set.
-  static Future<Visita> checkin(
+  static Future<Visita?> checkin(
     int visitaId, {
     required double latitud,
     required double longitud,
@@ -99,16 +112,25 @@ class AsesorComercialService {
     String? contactoNombre,
     String? contactoTelefono,
     String? metodoCheckin,
-  }) async {
-    final data = await _post('/visitas/$visitaId/checkin', {
+  }) {
+    final body = {
       'latitud': latitud,
       'longitud': longitud,
       if (fotoEvidenciaUrl != null) 'fotoEvidenciaUrl': fotoEvidenciaUrl,
       if (contactoNombre != null && contactoNombre.isNotEmpty) 'contactoNombre': contactoNombre,
       if (contactoTelefono != null && contactoTelefono.isNotEmpty) 'contactoTelefono': contactoTelefono,
       if (metodoCheckin != null) 'metodoCheckin': metodoCheckin,
-    });
-    return Visita.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<Visita>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/visitas/$visitaId/checkin',
+      body: body,
+      enviar: () async {
+        final data = await _post('/visitas/$visitaId/checkin', body);
+        return Visita.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// `GET /cotizaciones` has no `asesorId` filter, so this fetches by
@@ -124,6 +146,23 @@ class AsesorComercialService {
         .toList();
   }
 
+  /// `GET /pedidos?asesorId=` — unlike `/cotizaciones`, pedidos do filter
+  /// by asesor server-side. The result is also checked here, so another
+  /// asesor's pedido never shows up even if the backend stops honoring the
+  /// param (unknown params are ignored silently). A row that carries no
+  /// `asesorId` can't be checked and is kept.
+  static Future<List<Pedido>> misPedidos({required int asesorId, String? estatusGeneral}) async {
+    final params = {
+      'asesorId': '$asesorId',
+      if (estatusGeneral != null) 'estatusGeneral': estatusGeneral,
+    };
+    final data = await _get('/pedidos?${Uri(queryParameters: params).query}');
+    return (data as List<dynamic>)
+        .map((e) => Pedido.fromJson(e as Map<String, dynamic>))
+        .where((p) => p.asesorId == null || p.asesorId == asesorId)
+        .toList();
+  }
+
   static Future<Cotizacion> obtenerCotizacion(int id) async {
     final data = await _get('/cotizaciones/$id');
     return Cotizacion.fromJson(data as Map<String, dynamic>);
@@ -136,7 +175,7 @@ class AsesorComercialService {
   /// `plantaId`, plus at least one entry in `productos` — a
   /// Cotizacion is no longer a single product/volumen/precio in this
   /// backend's schema.
-  static Future<Cotizacion> crearCotizacion({
+  static Future<Cotizacion?> crearCotizacion({
     required int clienteId,
     required int plantaId,
     required List<CotizacionItem> productos,
@@ -151,8 +190,8 @@ class AsesorComercialService {
     bool? requiereFactura,
     double? porcentajeDescuento,
     String? observaciones,
-  }) async {
-    final data = await _post('/cotizaciones', _cotizacionBody(
+  }) {
+    final body = _cotizacionBody(
       clienteId: clienteId,
       plantaId: plantaId,
       productos: productos,
@@ -167,15 +206,24 @@ class AsesorComercialService {
       requiereFactura: requiereFactura,
       porcentajeDescuento: porcentajeDescuento,
       observaciones: observaciones,
-    ));
-    return Cotizacion.fromJson(data as Map<String, dynamic>);
+    );
+    return SincronizadorOffline.enviarOEncolar<Cotizacion>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/cotizaciones',
+      body: body,
+      enviar: () async {
+        final data = await _post('/cotizaciones', body);
+        return Cotizacion.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// `PUT /cotizaciones/{id}` — "solo mientras no esté convertida a pedido".
   /// Same `CotizacionRequest` body as [crearCotizacion]; the backend replaces
   /// the whole cotización (including its `productos`), there's no partial
   /// PATCH for this, same as `AdministracionService.actualizarFotoPerfil`.
-  static Future<Cotizacion> actualizarCotizacion(
+  static Future<Cotizacion?> actualizarCotizacion(
     int id, {
     required int clienteId,
     required int plantaId,
@@ -191,8 +239,8 @@ class AsesorComercialService {
     bool? requiereFactura,
     double? porcentajeDescuento,
     String? observaciones,
-  }) async {
-    final data = await _put('/cotizaciones/$id', _cotizacionBody(
+  }) {
+    final body = _cotizacionBody(
       clienteId: clienteId,
       plantaId: plantaId,
       productos: productos,
@@ -207,8 +255,17 @@ class AsesorComercialService {
       requiereFactura: requiereFactura,
       porcentajeDescuento: porcentajeDescuento,
       observaciones: observaciones,
-    ));
-    return Cotizacion.fromJson(data as Map<String, dynamic>);
+    );
+    return SincronizadorOffline.enviarOEncolar<Cotizacion>(
+      baseUrl: _baseUrl,
+      metodo: 'PUT',
+      ruta: '/cotizaciones/$id',
+      body: body,
+      enviar: () async {
+        final data = await _put('/cotizaciones/$id', body);
+        return Cotizacion.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   static Map<String, dynamic> _cotizacionBody({
@@ -247,45 +304,79 @@ class AsesorComercialService {
 
   /// `estatus` is `'negociacion'`, `'listo'`, or `'cancelada'` — `'convertida'`
   /// is set server-side by [convertirAPedido], not settable directly.
-  static Future<void> actualizarEstatusCotizacion(int id, {required String estatus}) {
-    return _patch('/cotizaciones/$id/estatus', {'estatus': estatus});
+  static Future<bool> actualizarEstatusCotizacion(int id, {required String estatus}) {
+    final body = {'estatus': estatus};
+    return SincronizadorOffline.enviarOEncolarVoid(
+      baseUrl: _baseUrl,
+      metodo: 'PATCH',
+      ruta: '/cotizaciones/$id/estatus',
+      body: body,
+      enviar: () => _patch('/cotizaciones/$id/estatus', body),
+    );
   }
 
-  static Future<Cotizacion> duplicarCotizacion(int id) async {
-    final data = await _post('/cotizaciones/$id/duplicar', const {});
-    return Cotizacion.fromJson(data as Map<String, dynamic>);
+  static Future<Cotizacion?> duplicarCotizacion(int id) {
+    const body = <String, dynamic>{};
+    return SincronizadorOffline.enviarOEncolar<Cotizacion>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/cotizaciones/$id/duplicar',
+      body: body,
+      enviar: () async {
+        final data = await _post('/cotizaciones/$id/duplicar', body);
+        return Cotizacion.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// Converts a `listo` cotización into a real Pedido — the response shares
   /// `Pedido`'s field names (`volumenSolicitadoM3`, `estatusGeneral`, etc.),
   /// so it's parsed with the same DTO Dirección's screens use rather than a
   /// new one.
-  static Future<Pedido> convertirAPedido(
+  static Future<Pedido?> convertirAPedido(
     int cotizacionId, {
     required DateTime fechaProgramada,
     required String condicionPago,
     int? diasCredito,
-  }) async {
-    final data = await _post('/cotizaciones/$cotizacionId/convertir-pedido', {
+  }) {
+    final body = {
       'fechaProgramada': _fechaSolo(fechaProgramada),
       'condicionPago': condicionPago,
       if (diasCredito != null) 'diasCredito': diasCredito,
-    });
-    return Pedido.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<Pedido>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/cotizaciones/$cotizacionId/convertir-pedido',
+      body: body,
+      enviar: () async {
+        final data = await _post('/cotizaciones/$cotizacionId/convertir-pedido', body);
+        return Pedido.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   /// `POST /cotizaciones/{id}/enviar-whatsapp` — Notifies the client via
   /// WhatsApp (approved template 'cotizacion_lista') that their quotation is
   /// ready, with a link to the public cotización page.
-  static Future<Map<String, dynamic>> enviarWhatsApp(int cotizacionId) async {
-    final data = await _post('/cotizaciones/$cotizacionId/enviar-whatsapp', const {});
-    return data as Map<String, dynamic>;
+  static Future<Map<String, dynamic>?> enviarWhatsApp(int cotizacionId) {
+    const body = <String, dynamic>{};
+    return SincronizadorOffline.enviarOEncolar<Map<String, dynamic>>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/cotizaciones/$cotizacionId/enviar-whatsapp',
+      body: body,
+      enviar: () async {
+        final data = await _post('/cotizaciones/$cotizacionId/enviar-whatsapp', body);
+        return data as Map<String, dynamic>;
+      },
+    );
   }
 
   /// Creates a special mix-design request ahead of quoting. Resolving
   /// viabilidad is a laboratorio-side action (`PATCH .../viabilidad`), out
   /// of scope for this role.
-  static Future<SolicitudDiseno> crearSolicitudDiseno({
+  static Future<SolicitudDiseno?> crearSolicitudDiseno({
     required int clienteId,
     int? obraId,
     String? productoSolicitado,
@@ -297,8 +388,8 @@ class AsesorComercialService {
     DateTime? fechaLimiteRespuesta,
     String? insumosRequeridos,
     String? evidenciaUrl,
-  }) async {
-    final data = await _post('/solicitudes-diseno', {
+  }) {
+    final body = {
       'clienteId': clienteId,
       if (obraId != null) 'obraId': obraId,
       if (productoSolicitado != null) 'productoSolicitado': productoSolicitado,
@@ -310,8 +401,17 @@ class AsesorComercialService {
       if (fechaLimiteRespuesta != null) 'fechaLimiteRespuesta': _fechaSolo(fechaLimiteRespuesta),
       if (insumosRequeridos != null) 'insumosRequeridos': insumosRequeridos,
       if (evidenciaUrl != null) 'evidenciaUrl': evidenciaUrl,
-    });
-    return SolicitudDiseno.fromJson(data as Map<String, dynamic>);
+    };
+    return SincronizadorOffline.enviarOEncolar<SolicitudDiseno>(
+      baseUrl: _baseUrl,
+      metodo: 'POST',
+      ruta: '/solicitudes-diseno',
+      body: body,
+      enviar: () async {
+        final data = await _post('/solicitudes-diseno', body);
+        return SolicitudDiseno.fromJson(data as Map<String, dynamic>);
+      },
+    );
   }
 
   static Future<List<SolicitudDiseno>> solicitudesDiseno({String? estatus}) async {
@@ -329,9 +429,11 @@ class AsesorComercialService {
     final headers = await AuthService.authHeaders();
     final http.Response response;
     try {
-      response = await http.get(Uri.parse('$_baseUrl$path'), headers: headers);
+      response = await http
+          .get(Uri.parse('$_baseUrl$path'), headers: headers)
+          .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }
@@ -340,13 +442,15 @@ class AsesorComercialService {
     final headers = await AuthService.authHeaders();
     final http.Response response;
     try {
-      response = await http.post(
-        Uri.parse('$_baseUrl$path'),
-        headers: {...headers, 'Content-Type': 'application/json'},
-        body: jsonEncode(body),
-      );
+      response = await http
+          .post(
+            Uri.parse('$_baseUrl$path'),
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          )
+          .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }
@@ -355,13 +459,15 @@ class AsesorComercialService {
     final headers = await AuthService.authHeaders();
     final http.Response response;
     try {
-      response = await http.put(
-        Uri.parse('$_baseUrl$path'),
-        headers: {...headers, 'Content-Type': 'application/json'},
-        body: jsonEncode(body),
-      );
+      response = await http
+          .put(
+            Uri.parse('$_baseUrl$path'),
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          )
+          .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }
@@ -370,13 +476,15 @@ class AsesorComercialService {
     final headers = await AuthService.authHeaders();
     final http.Response response;
     try {
-      response = await http.patch(
-        Uri.parse('$_baseUrl$path'),
-        headers: {...headers, 'Content-Type': 'application/json'},
-        body: jsonEncode(body),
-      );
+      response = await http
+          .patch(
+            Uri.parse('$_baseUrl$path'),
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          )
+          .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }

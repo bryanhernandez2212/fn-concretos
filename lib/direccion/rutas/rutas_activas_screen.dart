@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_navigation_flutter/google_navigation_flutter.dart';
 import '../../auth/auth_service.dart';
+import '../../config/mapa_preferencias.dart';
 import '../../deliveries/listado/deliveries_widgets.dart';
 import '../../deliveries/entregas_service.dart';
 import '../../operaciones/operaciones_service.dart';
@@ -584,6 +585,7 @@ class _RutasActivasScreenState extends State<RutasActivasScreen> {
                       longitude: primeraUbicacion.longitud,
                     ),
                     zoom: 12,
+                    tilt: mapaTiltActual,
                   ),
                   initialMapColorScheme: isDark
                       ? MapColorScheme.dark

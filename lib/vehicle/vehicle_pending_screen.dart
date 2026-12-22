@@ -99,13 +99,20 @@ class _VehiclePendingScreenState extends State<VehiclePendingScreen> {
         evidenciaApertura = presigned.publicUrl;
       }
 
-      await OperacionesService.registrarPendienteVehiculo(
+      final enviado = await OperacionesService.registrarPendienteVehiculo(
         widget.vehiculoId,
         tipoPendiente: _tipo.backendValue,
         descripcion: _descriptionController.text.trim(),
         evidenciaApertura: evidenciaApertura,
       );
       if (!mounted) return;
+      if (!enviado) {
+        AppSnack.info(
+          context,
+          'Sin conexión · se guardó y se sincronizará automáticamente',
+        );
+        return;
+      }
       AppSnack.success(context, 'Pendiente reportado');
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
@@ -186,7 +193,7 @@ class _VehiclePendingScreenState extends State<VehiclePendingScreen> {
                 enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: _accentYellow, width: 1.5),
+                  borderSide: BorderSide(color: AppColors.accentFg(context), width: 1.5),
                 ),
               ),
               items: [
@@ -195,7 +202,7 @@ class _VehiclePendingScreenState extends State<VehiclePendingScreen> {
                     value: tipo,
                     child: Row(
                       children: [
-                        Icon(tipo.icon, size: 20, color: _accentYellow),
+                        Icon(tipo.icon, size: 20, color: AppColors.accentFg(context)),
                         const SizedBox(width: 12),
                         Text(tipo.label),
                       ],
@@ -231,7 +238,7 @@ class _VehiclePendingScreenState extends State<VehiclePendingScreen> {
                 enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: _accentYellow, width: 1.5),
+                  borderSide: BorderSide(color: AppColors.accentFg(context), width: 1.5),
                 ),
               ),
             ),

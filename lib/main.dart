@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'auth/splash_screen.dart';
+import 'config/connectivity_service.dart';
+import 'config/mapa_preferencias.dart';
 import 'deliveries/detalle/delivery_detail_screen.dart';
 import 'deliveries/entregas_service.dart';
 import 'deliveries/navegacion/navigation_live_update.dart';
 import 'notifications/notificaciones_screen.dart';
 import 'notifications/onesignal_service.dart';
+import 'offline/sincronizador_offline.dart';
+import 'widgets/connectivity_banner.dart';
 
 final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.dark);
 
@@ -17,6 +21,12 @@ final navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  ConnectivityService.initialize();
+  // Restores the saved map perspective (2D/3D) before any map screen mounts.
+  await cargarMapaPerspectiva();
+  // Loads any hitos queued while offline and starts replaying them as soon
+  // as connectivity returns (see `offline/sincronizador_offline.dart`).
+  await SincronizadorOffline.init();
   await OneSignalService.initialize();
   OneSignalService.registerClickListener(_handleNotificationClick);
   // Warm-resume case for the Android Live Update notification (see
@@ -81,7 +91,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: themeNotifier,
-      builder: (_, ThemeMode currentMode, __) {
+      builder: (_, ThemeMode currentMode, _) {
         return MaterialApp(
           navigatorKey: navigatorKey,
           title: 'FN Concretos',
@@ -116,6 +126,9 @@ class MyApp extends StatelessWidget {
             GlobalCupertinoLocalizations.delegate,
           ],
           home: const SplashScreen(),
+          builder: (context, child) => ConnectivityBannerOverlay(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
     );

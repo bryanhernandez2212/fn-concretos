@@ -75,7 +75,7 @@
              production. -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyDp4VbFAq1b6Qc6KZgLnV1tc8kqWz1UFEg" />
+            android:value="AIzaSyCjlro-_wR60nsRjMVg0BrvDI3KtjQLTEw" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

@@ -50,6 +50,12 @@ dependencies:
   onesignal_flutter: ^5.6.8
   geocoding: ^5.0.0
   model_viewer_plus: ^1.10.0
+  pdf: ^3.11.1
+  printing: ^5.13.4
+  shared_preferences: ^2.3.3
+  archive: ^4.7.1
+  mobile_scanner: ^7.5.1
+  path_provider: ^2.1.7
 
 dev_dependencies:
   flutter_test:

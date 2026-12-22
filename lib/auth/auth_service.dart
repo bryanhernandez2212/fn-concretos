@@ -8,10 +8,24 @@ import '../notifications/onesignal_service.dart';
 class AuthException implements Exception {
   final String message;
 
-  AuthException(this.message);
+  /// HTTP status the server answered with, when the failure came from a
+  /// response. Null for transport failures — lets offline-aware callers tell
+  /// a transient rejection (retry later) apart from a permanent one (drop).
+  final int? statusCode;
+
+  AuthException(this.message, {this.statusCode});
 
   @override
   String toString() => message;
+}
+
+/// A request that never reached the server: no connectivity, DNS/TCP failure,
+/// or timeout. A subclass of [AuthException] so existing `catch
+/// (AuthException)` sites keep working, while offline-aware code (see
+/// `offline/sincronizador_offline.dart`) can tell "retry later" apart from a
+/// business rejection.
+class SinConexionException extends AuthException {
+  SinConexionException() : super('No se pudo conectar con el servidor');
 }
 
 /// Thrown by [AuthService.login] when the account has MFA enabled: no

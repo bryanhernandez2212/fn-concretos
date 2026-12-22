@@ -57,7 +57,7 @@ class _SolicitudDisenoScreenState extends State<SolicitudDisenoScreen> {
   Future<void> _submit() async {
     setState(() => _enviando = true);
     try {
-      await AsesorComercialService.crearSolicitudDiseno(
+      final creada = await AsesorComercialService.crearSolicitudDiseno(
         clienteId: widget.clienteId,
         obraId: widget.obraId,
         productoSolicitado: _productoController.text.trim().isEmpty ? null : _productoController.text.trim(),
@@ -67,7 +67,11 @@ class _SolicitudDisenoScreenState extends State<SolicitudDisenoScreen> {
         fechaDeseada: _fechaDeseada,
       );
       if (!mounted) return;
-      AppSnack.success(context, 'Solicitud de diseño enviada al laboratorio');
+      if (creada == null) {
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+      } else {
+        AppSnack.success(context, 'Solicitud de diseño enviada al laboratorio');
+      }
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
@@ -89,7 +93,7 @@ class _SolicitudDisenoScreenState extends State<SolicitudDisenoScreen> {
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+        borderSide: BorderSide(color: AppColors.accentFg(context), width: 1.5),
       ),
     );
   }

@@ -34,7 +34,7 @@ class RoleUnavailableScreen extends StatelessWidget {
                     color: _accentYellow.withValues(alpha: 0.15),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.smartphone_outlined, color: _accentYellow, size: 40),
+                  child: Icon(Icons.smartphone_outlined, color: AppColors.accentFg(context), size: 40),
                 ),
                 const SizedBox(height: 24),
                 Text(
@@ -47,7 +47,7 @@ class RoleUnavailableScreen extends StatelessWidget {
                   Text(
                     rol.nombre,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _accentYellow),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.accentFg(context)),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -58,7 +58,7 @@ class RoleUnavailableScreen extends StatelessWidget {
                   const SizedBox(height: 16),
                 ],
                 Text(
-                  'Por ahora la app móvil solo tiene pantallas para Operador de Olla, Operador de Bomba y Dirección. Usa el sistema de escritorio para las funciones de tu rol.',
+                  'Por ahora la app móvil solo tiene pantallas para Operador de Olla, Operador de Bomba, Jefe de Mantenimiento y Dirección. Usa el sistema de escritorio para las funciones de tu rol.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13.5, color: mutedColor),
                 ),

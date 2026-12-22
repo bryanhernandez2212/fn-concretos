@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_navigation_flutter/google_navigation_flutter.dart';
 import '../../auth/auth_service.dart';
+import '../../config/mapa_preferencias.dart';
 import '../../operaciones/operaciones_service.dart';
 import '../../operaciones/remision_tracking.dart';
 import '../../theme/app_colors.dart';
@@ -306,6 +307,7 @@ class _LiveTrackingFullscreenScreenState
                       longitude: ruta.ultimaUbicacion!.longitud,
                     ),
                     zoom: 16,
+                    tilt: mapaTiltActual,
                   ),
                   initialMapColorScheme: isDark
                       ? MapColorScheme.dark

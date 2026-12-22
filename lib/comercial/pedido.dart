@@ -4,10 +4,11 @@ class Pedido {
   final int id;
   final String folio;
 
-  /// The cotización this pedido was converted from, if any — the only
-  /// place `formaPago` (efectivo/factura) lives; `PedidoResponse` doesn't
-  /// echo it.
+  /// The cotización this pedido was converted from, if any.
   final int? cotizacionId;
+
+  /// The asesor who owns this pedido (`PedidoResponse.asesorId`).
+  final int? asesorId;
   final int clienteId;
   final int obraId;
   final String clienteNombre;
@@ -18,6 +19,10 @@ class Pedido {
   final double volumenPendienteM3;
   final String condicionPago;
   final int? diasCredito;
+
+  /// `efectivo`/`transferencia`/`tarjeta_debito`/`tarjeta_credito` (the
+  /// web's catalog).
+  final String? formaPago;
   final String? fechaProgramada;
   final String estatusPagoAutorizacion;
   final String estatusLogisticaAutorizacion;
@@ -30,10 +35,14 @@ class Pedido {
   /// field, so [montoTotal] sums these.
   final List<PedidoItem> productos;
 
+  /// `PedidoResponse.montoTotal`, when the backend sends it.
+  final double? _montoTotal;
+
   const Pedido({
     required this.id,
     required this.folio,
     this.cotizacionId,
+    this.asesorId,
     required this.clienteId,
     required this.obraId,
     required this.clienteNombre,
@@ -44,17 +53,20 @@ class Pedido {
     required this.volumenPendienteM3,
     required this.condicionPago,
     required this.diasCredito,
+    this.formaPago,
     required this.fechaProgramada,
     required this.estatusPagoAutorizacion,
     required this.estatusLogisticaAutorizacion,
     required this.estatusGeneral,
     required this.motivoRechazo,
     this.productos = const [],
-  });
+    double? montoTotal,
+  }) : _montoTotal = montoTotal;
 
-  /// Null when no partida carries a `precioTotal` — "no amounts on file",
-  /// which is different from a genuine $0 pedido.
+  /// The backend's `montoTotal`, else the sum of the partidas. Null when
+  /// neither is on file, which is different from a genuine $0 pedido.
   double? get montoTotal {
+    if (_montoTotal != null) return _montoTotal;
     final conPrecio = productos.where((p) => p.precioTotal != null);
     if (conPrecio.isEmpty) return null;
     return conPrecio.fold<double>(0, (sum, p) => sum + p.precioTotal!);
@@ -65,6 +77,7 @@ class Pedido {
       id: _parseInt(json['id']),
       folio: json['folio'] as String? ?? '',
       cotizacionId: _parseIntOrNull(json['cotizacionId']),
+      asesorId: _parseIntOrNull(json['asesorId']),
       clienteId: _parseInt(json['clienteId']),
       obraId: _parseInt(json['obraId']),
       clienteNombre: json['clienteNombre'] as String? ?? 'Cliente sin nombre',
@@ -75,6 +88,8 @@ class Pedido {
       volumenPendienteM3: (json['volumenPendienteM3'] as num?)?.toDouble() ?? 0,
       condicionPago: json['condicionPago'] as String? ?? '',
       diasCredito: _parseIntOrNull(json['diasCredito']),
+      formaPago: json['formaPago'] as String?,
+      montoTotal: (json['montoTotal'] as num?)?.toDouble(),
       fechaProgramada: json['fechaProgramada'] as String?,
       estatusPagoAutorizacion: json['estatusPagoAutorizacion'] as String? ?? '',
       estatusLogisticaAutorizacion: json['estatusLogisticaAutorizacion'] as String? ?? '',
@@ -248,6 +263,7 @@ class Obra {
   final int id;
   final String nombre;
   final String direccion;
+  final int? clientePrincipalId;
   final String clientePrincipalNombre;
   final double latitud;
   final double longitud;
@@ -260,6 +276,7 @@ class Obra {
     required this.id,
     required this.nombre,
     required this.direccion,
+    this.clientePrincipalId,
     required this.clientePrincipalNombre,
     required this.latitud,
     required this.longitud,
@@ -274,6 +291,7 @@ class Obra {
       id: json['id'] as int,
       nombre: json['nombre'] as String? ?? 'Obra sin nombre',
       direccion: json['direccion'] as String? ?? '',
+      clientePrincipalId: (json['clientePrincipalId'] as num?)?.toInt(),
       clientePrincipalNombre: json['clientePrincipalNombre'] as String? ?? '',
       latitud: (json['latitud'] as num?)?.toDouble() ?? 0,
       longitud: (json['longitud'] as num?)?.toDouble() ?? 0,

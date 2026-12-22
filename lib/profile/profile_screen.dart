@@ -8,6 +8,7 @@ import '../main.dart';
 import '../auth/auth_service.dart';
 import '../auth/biometria/biometric_service.dart';
 import '../auth/login/login_screen.dart';
+import '../config/mapa_preferencias.dart';
 import '../operaciones/operaciones_service.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/bottom_nav_bar.dart';
@@ -18,7 +19,8 @@ import 'profile_widgets.dart';
 
 /// Treats an empty/blank string as absent, so a field `administracion-service`
 /// left blank falls back to '—' the same way a null one would.
-String? _nombreOVacio(String? value) => (value == null || value.trim().isEmpty) ? null : value;
+String? _nombreOVacio(String? value) =>
+    (value == null || value.trim().isEmpty) ? null : value;
 
 String _themeModeLabel(ThemeMode mode) {
   switch (mode) {
@@ -65,9 +67,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       if (activar) {
         final etiqueta = Platform.isIOS ? 'Face ID' : 'tu biometría';
-        final autenticado = await BiometricService.autenticar('Confirma tu identidad para activar $etiqueta');
+        final autenticado = await BiometricService.autenticar(
+          'Confirma tu identidad para activar $etiqueta',
+        );
         if (!autenticado) {
-          if (mounted) AppSnack.error(context, 'No se pudo verificar tu identidad');
+          if (mounted)
+            AppSnack.error(context, 'No se pudo verificar tu identidad');
           return;
         }
         await AuthService.habilitarBiometria();
@@ -116,19 +121,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ? 'image/png'
           : (path.endsWith('.heic') ? 'image/heic' : 'image/jpeg');
       final extension = contentType.split('/').last;
-      final nombreArchivo = 'perfil_${empleado.id}_${DateTime.now().millisecondsSinceEpoch}.$extension';
+      final nombreArchivo =
+          'perfil_${empleado.id}_${DateTime.now().millisecondsSinceEpoch}.$extension';
 
       final presigned = await AdministracionService.presignedUploadUrl(
         carpeta: 'empleados-fotos',
         nombreArchivo: nombreArchivo,
         contentType: contentType,
       );
-      await OperacionesService.subirArchivoPresignado(presigned.uploadUrl, bytes, contentType);
+      await OperacionesService.subirArchivoPresignado(
+        presigned.uploadUrl,
+        bytes,
+        contentType,
+      );
       final actualizado = await AdministracionService.actualizarFotoPerfil(
         empleado.id,
         empleado,
         presigned.publicUrl,
       );
+      if (actualizado == null) {
+        if (mounted) {
+          AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        }
+        return;
+      }
       if (mounted) setState(() => _empleado = actualizado);
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
@@ -193,15 +209,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _verFoto(String fotoUrl) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (context) => EvidenciaViewerScreen(url: fotoUrl, label: 'Foto de perfil'),
+        builder: (context) =>
+            EvidenciaViewerScreen(url: fotoUrl, label: 'Foto de perfil'),
       ),
     );
   }
 
   Future<void> _abrirMfa() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => const MfaScreen()),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (context) => const MfaScreen()));
     if (mounted) setState(() {});
   }
 
@@ -219,14 +236,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final fotoUrl = _empleado?.fotoPerfilUrl;
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, BottomNavBar.clearance(context) + 16),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        BottomNavBar.clearance(context) + 16,
+      ),
       children: [
         // Profile summary
         ProfileHeaderCard(
           fotoUrl: fotoUrl,
           subiendoFoto: _subiendoFoto,
-          nombre: _nombreOVacio(_empleado?.nombreCompleto) ?? AuthService.username ?? 'Usuario',
-          puesto: _nombreOVacio(_empleado?.puestoNombre) ?? AuthService.rol ?? '',
+          nombre:
+              _nombreOVacio(_empleado?.nombreCompleto) ??
+              AuthService.username ??
+              'Usuario',
+          puesto:
+              _nombreOVacio(_empleado?.puestoNombre) ?? AuthService.rol ?? '',
           onPickPhoto: _pickPhoto,
           onViewPhoto: () => _verFoto(fotoUrl!),
         ),
@@ -235,9 +261,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         // Preferencias
         PreferencesSettingsGroup(
           notificationsEnabled: _notificationsEnabled,
-          onNotificationsChanged: (value) => setState(() => _notificationsEnabled = value),
+          onNotificationsChanged: (value) =>
+              setState(() => _notificationsEnabled = value),
           themeModeLabel: _themeModeLabel(themeNotifier.value),
           onAppearanceTap: _showAppearanceMenu,
+          mapaTresD: mapaPerspectivaNotifier.value == MapaPerspectiva.tresD,
+          onMapaTresDChanged: (value) {
+            seleccionarMapaPerspectiva(
+              value ? MapaPerspectiva.tresD : MapaPerspectiva.normal,
+            );
+            setState(() {});
+          },
         ),
         const SizedBox(height: 20),
 
@@ -250,7 +284,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         PersonalDataSettingsGroup(
           usuario: AuthService.username,
           rol: AuthService.rol,
-          correo: AuthService.correo,
           puesto: _nombreOVacio(_empleado?.puestoNombre),
           area: _nombreOVacio(_empleado?.areaNombre),
           telefono: _nombreOVacio(_empleado?.telefono),
@@ -260,13 +293,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         // Seguridad
         SecuritySettingsGroup(
           biometriaDisponible: _biometriaDisponible,
-          biometriaTitulo: Platform.isIOS ? 'Inicio rápido con Face ID' : 'Inicio rápido con biometría',
+          biometriaTitulo: Platform.isIOS
+              ? 'Inicio rápido con Face ID'
+              : 'Inicio rápido con biometría',
           cambiandoBiometria: _cambiandoBiometria,
           biometriaHabilitada: AuthService.biometricHabilitado,
           onBiometriaChanged: _cambiarBiometria,
           mfaHabilitado: AuthService.mfaHabilitado,
           onChangePassword: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (context) => const ChangePasswordScreen()),
+            MaterialPageRoute(
+              builder: (context) => const ChangePasswordScreen(),
+            ),
           ),
           onMfa: _abrirMfa,
         ),
@@ -278,6 +315,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
         // Cerrar sesión
         LogoutButton(onTap: _cerrarSesion),
+
+        //Soluciones WS
+        SolutionWs(),
       ],
     );
   }

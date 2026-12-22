@@ -24,6 +24,12 @@ class _ClientePickerScreenState extends State<ClientePickerScreen> {
   bool _buscoAlMenosUnaVez = false;
 
   @override
+  void initState() {
+    super.initState();
+    _buscar();
+  }
+
+  @override
   void dispose() {
     _queryController.dispose();
     super.dispose();
@@ -66,7 +72,7 @@ class _ClientePickerScreenState extends State<ClientePickerScreen> {
               controller: _queryController,
               style: TextStyle(color: textColor),
               textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _buscar(),
+              onChanged: (_) => _buscar(),
               decoration: InputDecoration(
                 hintText: 'Buscar por nombre o número de cliente',
                 hintStyle: TextStyle(color: mutedColor),
@@ -77,7 +83,7 @@ class _ClientePickerScreenState extends State<ClientePickerScreen> {
                 enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+                  borderSide: BorderSide(color: AppColors.accentFg(context), width: 1.5),
                 ),
                 prefixIcon: Icon(Icons.search, color: mutedColor),
                 suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), onPressed: _buscar),

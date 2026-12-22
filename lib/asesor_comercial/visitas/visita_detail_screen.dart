@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_navigation_flutter/google_navigation_flutter.dart';
 import '../../comercial/comercial_service.dart';
+import '../../config/mapa_preferencias.dart';
 import '../../comercial/pedido.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/contacto_card.dart';
@@ -176,6 +177,7 @@ class _VisitaDetailScreenState extends State<VisitaDetailScreen> {
                           initialCameraPosition: CameraPosition(
                             target: LatLng(latitude: _obra!.latitud, longitude: _obra!.longitud),
                             zoom: 15,
+                            tilt: mapaTiltActual,
                           ),
                           initialMapColorScheme: isDark ? MapColorScheme.dark : MapColorScheme.light,
                           initialScrollGesturesEnabled: false,

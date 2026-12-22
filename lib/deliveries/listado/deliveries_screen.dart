@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../auth/auth_service.dart';
+import '../../offline/sincronizador_offline.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/app_feedback.dart';
 import '../../widgets/bottom_nav_bar.dart';
@@ -45,6 +48,9 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
   /// spinner stays up for the actual round trip instead of vanishing before
   /// the list below has new data.
   Future<void> _refrescar() async {
+    // Give the offline queue a chance to flush first so the fetch below
+    // reflects any hitos captured while the device was disconnected.
+    unawaited(SincronizadorOffline.drenar());
     final future = EntregasService.entregasDelDia();
     setState(() {
       _future = future;

@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
+import '../auth/auth_service.dart';
+import '../auth/roles.dart';
+import '../deliveries/turno_bombeo/turno_bombeo_screen.dart';
+import '../mantenimiento/operador/mantenimiento_operador_tab.dart';
 import '../profile/profile_screen.dart';
 import '../deliveries/listado/deliveries_screen.dart';
 import '../vehicle/vehicle_screen.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../widgets/connectivity_banner.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -15,10 +20,16 @@ class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   bool _navCompact = false;
 
-  final List<Widget> _pages = const [
-    DeliveriesScreen(),
-    VehicleScreen(),
-    ProfileScreen(),
+  /// Bomba operators (bomba-only or combined bomba-and-olla) also get the
+  /// "Turno de bombeo" tab.
+  final bool _esBomba = esOperadorDeBomba(AuthService.rol);
+
+  late final List<Widget> _pages = [
+    const DeliveriesScreen(),
+    if (_esBomba) const TurnoBombeoScreen(),
+    const VehicleScreen(),
+    const OperadorMantenimientoTab(),
+    const ProfileScreen(),
   ];
 
   @override
@@ -29,6 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
         bottom: false,
         child: Column(
           children: [
+            const ConnectivityStatusBar(),
             Expanded(
               child: NotificationListener<ScrollNotification>(
                 onNotification: (notification) {
@@ -75,18 +87,29 @@ class _HomeScreenState extends State<HomeScreen> {
             _currentIndex = index;
           });
         },
-        items: const [
-          NavItem(
+        items: [
+          const NavItem(
             icon: Icons.local_shipping_outlined,
             selectedIcon: Icons.local_shipping,
             label: 'Entregas',
           ),
-          NavItem(
+          if (_esBomba)
+            const NavItem(
+              icon: Icons.timer_outlined,
+              selectedIcon: Icons.timer,
+              label: 'Turno',
+            ),
+          const NavItem(
             icon: Icons.build_outlined,
             selectedIcon: Icons.build,
             label: 'Vehículo',
           ),
-          NavItem(
+          const NavItem(
+            icon: Icons.fact_check_outlined,
+            selectedIcon: Icons.fact_check,
+            label: 'Mantenimiento',
+          ),
+          const NavItem(
             icon: Icons.person_outline,
             selectedIcon: Icons.person,
             label: 'Perfil',

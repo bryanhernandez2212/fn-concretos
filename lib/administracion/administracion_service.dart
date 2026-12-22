@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../config/http_client.dart' as http;
 import '../auth/auth_service.dart';
 import '../config/api_config.dart';
+import '../offline/sincronizador_offline.dart';
 import '../operaciones/evidencia.dart' show PresignedUploadResponse;
 import 'empleado.dart';
 
@@ -17,16 +18,22 @@ class AdministracionService {
   /// `PUT /empleados/{id}` replaces the whole record — pass the [actual]
   /// record just fetched so its other fields round-trip unchanged, only
   /// [fotoPerfilUrl] differs.
-  static Future<EmpleadoResponse> actualizarFotoPerfil(
+  static Future<EmpleadoResponse?> actualizarFotoPerfil(
     int id,
     EmpleadoResponse actual,
     String fotoPerfilUrl,
-  ) async {
-    final data = await _put(
-      '/empleados/$id',
-      actual.toRequestJson(fotoPerfilUrl: fotoPerfilUrl),
+  ) {
+    final body = actual.toRequestJson(fotoPerfilUrl: fotoPerfilUrl);
+    return SincronizadorOffline.enviarOEncolar<EmpleadoResponse>(
+      baseUrl: _baseUrl,
+      metodo: 'PUT',
+      ruta: '/empleados/$id',
+      body: body,
+      enviar: () async {
+        final data = await _put('/empleados/$id', body);
+        return EmpleadoResponse.fromJson(data as Map<String, dynamic>);
+      },
     );
-    return EmpleadoResponse.fromJson(data as Map<String, dynamic>);
   }
 
   /// Requests a presigned upload URL for `carpeta`/`nombreArchivo` — same
@@ -86,7 +93,7 @@ class AdministracionService {
           )
           .timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }

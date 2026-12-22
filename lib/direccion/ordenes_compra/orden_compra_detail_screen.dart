@@ -174,14 +174,18 @@ class _OrdenCompraDetailScreenState extends State<OrdenCompraDetailScreen> {
   }
 
   Future<void> _ejecutar(
-    Future<OrdenCompra> Function() accion,
+    Future<OrdenCompra?> Function() accion,
     String exito,
   ) async {
     setState(() => _enviando = true);
     try {
-      await accion();
+      final resultado = await accion();
       if (!mounted) return;
-      AppSnack.success(context, exito);
+      if (resultado == null) {
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+      } else {
+        AppSnack.success(context, exito);
+      }
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       if (!mounted) return;

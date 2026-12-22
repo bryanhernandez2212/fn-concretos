@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../config/http_client.dart' as http;
 import '../auth/auth_service.dart';
 import '../config/api_config.dart';
+import '../offline/sincronizador_offline.dart';
 import 'notificacion.dart';
 
 /// One page of `GET /notificaciones`, plus whether another page exists —
@@ -53,9 +54,19 @@ class NotificacionesService {
     return (map.values.first as num).toInt();
   }
 
-  static Future<void> marcarLeida(int id) => _patch('/notificaciones/$id/leida');
+  static Future<bool> marcarLeida(int id) => SincronizadorOffline.enviarOEncolarVoid(
+        baseUrl: _baseUrl,
+        metodo: 'PATCH',
+        ruta: '/notificaciones/$id/leida',
+        enviar: () => _patch('/notificaciones/$id/leida'),
+      );
 
-  static Future<void> marcarTodasLeidas() => _patch('/notificaciones/leidas');
+  static Future<bool> marcarTodasLeidas() => SincronizadorOffline.enviarOEncolarVoid(
+        baseUrl: _baseUrl,
+        metodo: 'PATCH',
+        ruta: '/notificaciones/leidas',
+        enviar: () => _patch('/notificaciones/leidas'),
+      );
 
   static Future<dynamic> _get(String path, Map<String, String> query) async {
     final headers = await AuthService.authHeaders();
@@ -76,7 +87,7 @@ class NotificacionesService {
     try {
       response = await http.patch(Uri.parse('$_baseUrl$path'), headers: headers).timeout(_timeout);
     } catch (_) {
-      throw AuthException('No se pudo conectar con el servidor');
+      throw SinConexionException();
     }
     return _handleResponse(response);
   }

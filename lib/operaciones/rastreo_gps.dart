@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import '../auth/roles.dart';
 import '../auth/auth_service.dart';
 import '../vehicle/vehiculo_service.dart';
 import 'operaciones_service.dart';
 import 'vehiculo.dart';
 
 /// Which medium feeds a unit's positions into `POST /remisiones/{id}/gps`,
-/// chosen per vehículo from the web app (`VehiculoResumen.origenGps`).
+/// chosen per vehículo from the web app (`VehiculoResumen.oinstrigenGps`).
 ///
 /// - [appMovil]: this phone sends them while `RouteNavigationScreen` is
 ///   guiding (the only mode that existed before Samsara).
@@ -72,7 +73,7 @@ class RastreoGpsService {
   static Future<RastreoRemision> paraRemision(int remisionId) async {
     try {
       final remision = await OperacionesService.remisionDetalle(remisionId);
-      final esBomba = AuthService.rol == 'Operador de Bomba';
+      final esBomba = esOperadorDeBomba(AuthService.rol);
       final vehiculoId = esBomba
           ? (remision.vehiculoBombaId ?? remision.vehiculoOllaId)
           : (remision.vehiculoOllaId ?? remision.vehiculoBombaId);
