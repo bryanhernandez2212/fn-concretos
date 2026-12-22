@@ -39,6 +39,21 @@ class CotizacionFormScreen extends StatefulWidget {
   final int? obraPlantaId;
   final Cotizacion? cotizacion;
 
+  /// When true, the form renders without its own [Scaffold]/AppBar so it can
+  /// be embedded as a tab of `NuevaCotizacionScreen` — the host screen owns
+  /// the AppBar and the "Cotización"/"Pedido" tabs.
+  final bool embebido;
+
+  /// When set, a "Buscar cotización" bar is rendered above the form so the
+  /// advisor can pull one of their existing cotizaciones into it (the Pedido
+  /// tab of `NuevaCotizacionScreen` uses this to autofill the whole form).
+  final VoidCallback? onBuscarCotizacion;
+
+  /// When set, the form is building a **pedido**: the last step's primary
+  /// button reads "Crear pedido" and, once the cotización is saved, this
+  /// callback receives it so the caller can run the conversion.
+  final Future<void> Function(Cotizacion)? onCrearPedido;
+
   const CotizacionFormScreen({
     super.key,
     this.clienteId,
@@ -47,6 +62,9 @@ class CotizacionFormScreen extends StatefulWidget {
     this.obraNombre,
     this.obraPlantaId,
     this.cotizacion,
+    this.embebido = false,
+    this.onBuscarCotizacion,
+    this.onCrearPedido,
   });
 
   bool get esEdicion => cotizacion != null;
@@ -348,6 +366,22 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
     return null;
   }
 
+  /// Per-partida discounts (only the ones above 0) so the Resumen can list them
+  /// — the global discount row alone would hide what was applied per producto.
+  List<DescuentoLineaResumen> _descuentosPorLinea() {
+    final lista = <DescuentoLineaResumen>[];
+    for (var i = 0; i < _items.length; i++) {
+      final item = _items[i];
+      final pct = double.tryParse(item.descuentoLinea.text.trim()) ?? 0;
+      if (pct <= 0) continue;
+      final etiqueta = item.tipoLinea == tipoLineaProducto
+          ? (_productoConId(item.productoId)?.nombre ?? 'Producto #${item.productoId ?? i + 1}')
+          : tipoLineaLabel(item.tipoLinea);
+      lista.add(DescuentoLineaResumen(etiqueta: etiqueta, porcentaje: pct));
+    }
+    return lista;
+  }
+
   Future<void> _onProductoSeleccionado(
     PartidaControllers item,
     int? productoId,
@@ -630,60 +664,63 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
           ? null
           : double.tryParse(_descuentoController.text.trim());
 
-      final bool encolada;
+      final Cotizacion? guardada;
       if (widget.esEdicion) {
-        encolada =
-            await AsesorComercialService.actualizarCotizacion(
-              widget.cotizacion!.id,
-              clienteId: _clienteId!,
-              plantaId: _plantaId!,
-              productos: productos,
-              obraId: _obraId,
-              contactoId: _contactoId,
-              asesorId: _asesorId,
-              tipoServicio: tipoServicio,
-              formaPago: formaPago,
-              requiereFactura: _requiereFactura,
-              fechaSuministroEstimada: _fechaSuministro,
-              horarioEntrega: _horarioEntrega,
-              elementoConstructivoId: _elementoConstructivoId,
-              porcentajeDescuento: porcentajeDescuento,
-              observaciones: _observacionesController.text.trim().isEmpty
-                  ? null
-                  : _observacionesController.text.trim(),
-            ) ==
-            null;
+        guardada = await AsesorComercialService.actualizarCotizacion(
+          widget.cotizacion!.id,
+          clienteId: _clienteId!,
+          plantaId: _plantaId!,
+          productos: productos,
+          obraId: _obraId,
+          contactoId: _contactoId,
+          asesorId: _asesorId,
+          tipoServicio: tipoServicio,
+          formaPago: formaPago,
+          requiereFactura: _requiereFactura,
+          fechaSuministroEstimada: _fechaSuministro,
+          horarioEntrega: _horarioEntrega,
+          elementoConstructivoId: _elementoConstructivoId,
+          porcentajeDescuento: porcentajeDescuento,
+          observaciones: _observacionesController.text.trim().isEmpty
+              ? null
+              : _observacionesController.text.trim(),
+        );
       } else {
-        encolada =
-            await AsesorComercialService.crearCotizacion(
-              clienteId: _clienteId!,
-              plantaId: _plantaId!,
-              productos: productos,
-              obraId: _obraId,
-              contactoId: _contactoId,
-              asesorId: _asesorId,
-              tipoServicio: tipoServicio,
-              formaPago: formaPago,
-              requiereFactura: _requiereFactura,
-              fechaSuministroEstimada: _fechaSuministro,
-              horarioEntrega: _horarioEntrega,
-              elementoConstructivoId: _elementoConstructivoId,
-              porcentajeDescuento: porcentajeDescuento,
-              observaciones: _observacionesController.text.trim().isEmpty
-                  ? null
-                  : _observacionesController.text.trim(),
-            ) ==
-            null;
-      }
-      if (!mounted) return;
-      if (encolada) {
-        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
-      } else {
-        AppSnack.success(
-          context,
-          widget.esEdicion ? 'Cotización actualizada' : 'Cotización creada',
+        guardada = await AsesorComercialService.crearCotizacion(
+          clienteId: _clienteId!,
+          plantaId: _plantaId!,
+          productos: productos,
+          obraId: _obraId,
+          contactoId: _contactoId,
+          asesorId: _asesorId,
+          tipoServicio: tipoServicio,
+          formaPago: formaPago,
+          requiereFactura: _requiereFactura,
+          fechaSuministroEstimada: _fechaSuministro,
+          horarioEntrega: _horarioEntrega,
+          elementoConstructivoId: _elementoConstructivoId,
+          porcentajeDescuento: porcentajeDescuento,
+          observaciones: _observacionesController.text.trim().isEmpty
+              ? null
+              : _observacionesController.text.trim(),
         );
       }
+      if (!mounted) return;
+      if (guardada == null) {
+        AppSnack.info(context, 'Sin conexión · se guardó y se sincronizará automáticamente');
+        Navigator.of(context).pop(true);
+        return;
+      }
+      // Pedido mode: hand the freshly saved cotización back so the caller can
+      // convert it right away ("Guardar y luego convertir").
+      if (widget.onCrearPedido != null) {
+        await widget.onCrearPedido!(guardada);
+        return;
+      }
+      AppSnack.success(
+        context,
+        widget.esEdicion ? 'Cotización actualizada' : 'Cotización creada',
+      );
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       if (mounted) AppSnack.error(context, e.message);
@@ -843,23 +880,33 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
     final borderColor = AppColors.border(context, alpha: 0.10);
     final fillColor = AppColors.border(context, alpha: 0.06);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.esEdicion ? 'Editar cotización' : 'Nueva cotización',
+    // A cotización loaded from the server can carry values this app's local
+    // option lists don't know (e.g. the web saves `formaPago: 'transferencia'`)
+    // or whose catalog hasn't loaded yet (elemento constructivo). Detect them
+    // so each dropdown can append the current value instead of asserting
+    // "exactly one item with value …".
+    final elementoDesconocido =
+        _elementoConstructivoId != null &&
+            !_elementos.any((e) => e.id == _elementoConstructivoId)
+        ? _elementoConstructivoId
+        : null;
+    final formaPagoDesconocida =
+        _formaPago != null && !formaPagoOpciones.containsKey(_formaPago)
+        ? _formaPago
+        : null;
+    final tipoServicioDesconocido =
+        _tipoServicio != null && !tipoServicioOpciones.containsKey(_tipoServicio)
+        ? _tipoServicio
+        : null;
+
+    Widget cuerpo = Theme(
+      data: Theme.of(context).copyWith(
+        colorScheme: Theme.of(context).colorScheme.copyWith(
+          primary: AppColors.accent,
+          onPrimary: Colors.black,
         ),
-        backgroundColor: AppColors.surfaceAlt(context),
-        foregroundColor: textColor,
-        elevation: 0,
       ),
-      body: Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: Theme.of(context).colorScheme.copyWith(
-            primary: AppColors.accent,
-            onPrimary: Colors.black,
-          ),
-        ),
-        child: CustomStepper(
+      child: CustomStepper(
           currentStep: _currentStep,
           onStepTapped: (step) => setState(() => _currentStep = step),
           onStepContinue: () {
@@ -905,9 +952,11 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
                             )
                           : Text(
                               isLastStep
-                                  ? (widget.esEdicion
-                                        ? 'Guardar cambios'
-                                        : 'Crear cotización')
+                                  ? (widget.onCrearPedido != null
+                                        ? 'Crear pedido'
+                                        : (widget.esEdicion
+                                              ? 'Guardar cambios'
+                                              : 'Crear cotización'))
                                   : 'Siguiente',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
@@ -1030,14 +1079,15 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
                       mutedColor,
                       fillColor,
                     ),
-                    items: tipoServicioOpciones.entries
-                        .map(
-                          (e) => DropdownMenuItem(
-                            value: e.key,
-                            child: Text(e.value),
-                          ),
-                        )
-                        .toList(),
+                    items: [
+                      for (final e in tipoServicioOpciones.entries)
+                        DropdownMenuItem(value: e.key, child: Text(e.value)),
+                      if (tipoServicioDesconocido != null)
+                        DropdownMenuItem(
+                          value: tipoServicioDesconocido,
+                          child: Text(tipoServicioLabel(tipoServicioDesconocido)),
+                        ),
+                    ],
                     onChanged: (value) => setState(() => _tipoServicio = value),
                   ),
                   const SizedBox(height: 12),
@@ -1145,7 +1195,7 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int?>(
-                    value: _elementoConstructivoId,
+                    initialValue: _elementoConstructivoId,
                     onChanged: (value) =>
                         setState(() => _elementoConstructivoId = value),
                     style: TextStyle(color: textColor),
@@ -1167,6 +1217,11 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
                         DropdownMenuItem<int?>(
                           value: e.id,
                           child: Text(e.nombre),
+                        ),
+                      if (elementoDesconocido != null)
+                        DropdownMenuItem<int?>(
+                          value: elementoDesconocido,
+                          child: Text('Elemento #$elementoDesconocido'),
                         ),
                     ],
                   ),
@@ -1198,14 +1253,15 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
                       mutedColor,
                       fillColor,
                     ),
-                    items: formaPagoOpciones.entries
-                        .map(
-                          (e) => DropdownMenuItem(
-                            value: e.key,
-                            child: Text(e.value),
-                          ),
-                        )
-                        .toList(),
+                    items: [
+                      for (final e in formaPagoOpciones.entries)
+                        DropdownMenuItem(value: e.key, child: Text(e.value)),
+                      if (formaPagoDesconocida != null)
+                        DropdownMenuItem(
+                          value: formaPagoDesconocida,
+                          child: Text(formaPagoLabel(formaPagoDesconocida)),
+                        ),
+                    ],
                     onChanged: (value) => setState(() => _formaPago = value),
                   ),
                 ],
@@ -1349,6 +1405,7 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
                     fleteVacio: fleteVacioEstimado(_items, _plantaSeleccionada),
                     porcentajeDescuento:
                         double.tryParse(_descuentoController.text.trim()) ?? 0,
+                    descuentosPorLinea: _descuentosPorLinea(),
                     requiereFactura: _requiereFactura,
                     porcentajeIva: _plantaSeleccionada?.porcentajeIva ?? 16,
                     textColor: textColor,
@@ -1361,7 +1418,53 @@ class _CotizacionFormScreenState extends State<CotizacionFormScreen> {
             ),
           ],
         ),
+    );
+
+    if (widget.onBuscarCotizacion != null) {
+      cuerpo = Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: widget.onBuscarCotizacion,
+                icon: Icon(
+                  Icons.search,
+                  size: 18,
+                  color: AppColors.accentFg(context),
+                ),
+                label: const Text('Buscar cotización'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.accentFg(context),
+                  side: BorderSide(
+                    color: AppColors.accent.withValues(alpha: 0.5),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(child: cuerpo),
+        ],
+      );
+    }
+
+    if (widget.embebido) return cuerpo;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          widget.esEdicion ? 'Editar cotización' : 'Nueva cotización',
+        ),
+        backgroundColor: AppColors.surfaceAlt(context),
+        foregroundColor: textColor,
+        elevation: 0,
       ),
+      body: cuerpo,
     );
   }
 }

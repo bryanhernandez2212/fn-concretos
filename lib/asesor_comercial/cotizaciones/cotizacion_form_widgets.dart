@@ -4,6 +4,7 @@ import '../../catalogo/producto.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/field_group.dart';
 import 'cotizacion.dart';
+import 'producto_picker_screen.dart';
 
 /// One editable línea/partida row. `tipoLinea` is [tipoLineaProducto],
 /// [tipoLineaBombeo] or [tipoLineaServicio] only — never
@@ -61,6 +62,94 @@ InputDecoration cotizacionFieldDecoration(String hint, Color mutedColor, Color f
     ),
   );
 }
+
+/// Tappable "Producto" field for a partida row. A dropdown over the whole
+/// catálogo gets unwieldy (there are too many productos), so instead this opens
+/// [ProductoPickerScreen] — a full-screen list with a search box — and reports
+/// the pick through [onSeleccionado].
+class _CampoProducto extends StatelessWidget {
+  final List<Producto> productos;
+  final int? productoId;
+  final ValueChanged<int?> onSeleccionado;
+  final Color textColor;
+  final Color mutedColor;
+  final Color fillColor;
+
+  const _CampoProducto({
+    required this.productos,
+    required this.productoId,
+    required this.onSeleccionado,
+    required this.textColor,
+    required this.mutedColor,
+    required this.fillColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final seleccionado = productoId == null
+        ? null
+        : productos.where((p) => p.id == productoId).firstOrNull;
+    final etiqueta = seleccionado?.nombre ??
+        (productoId == null ? 'Seleccionar producto…' : 'Producto #$productoId');
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () async {
+        final elegido = await Navigator.of(context).push<Producto>(
+          MaterialPageRoute(
+            builder: (context) => ProductoPickerScreen(
+              productos: productos,
+              seleccionadoId: productoId,
+            ),
+          ),
+        );
+        if (elegido != null) onSeleccionado(elegido.id);
+      },
+      child: InputDecorator(
+        decoration: cotizacionFieldDecoration(
+          'Seleccionar producto…',
+          mutedColor,
+          fillColor,
+        ).copyWith(
+          labelText: 'Producto',
+          labelStyle: TextStyle(color: mutedColor, fontSize: 13),
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          prefixIcon: Icon(
+            Icons.inventory_2_outlined,
+            color: mutedColor,
+            size: 20,
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                etiqueta,
+                style: TextStyle(
+                  color: seleccionado == null ? mutedColor : textColor,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Icon(Icons.keyboard_arrow_down, color: mutedColor),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Formats a percentage without trailing `.0` — `10` stays `10`, `12.5` stays
+/// `12.5`. Shared by the partida header and the Resumen's discount rows.
+String formatoPorcentaje(double valor) => valor == valor.roundToDouble()
+    ? valor.toInt().toString()
+    : valor.toString();
 
 /// Client-side estimate only — the backend's own `precioTotal` per línea
 /// (shown in `CotizacionDetailScreen` after saving) is authoritative. A
@@ -165,6 +254,10 @@ class _PartidaCardState extends State<PartidaCard> {
       }
       final vol = item.volumen.text.trim();
       if (vol.isNotEmpty) tituloResumen += ' - $vol m³';
+      final descLinea = double.tryParse(item.descuentoLinea.text.trim()) ?? 0;
+      if (descLinea > 0) {
+        tituloResumen += ' · -${formatoPorcentaje(descLinea)}%';
+      }
     }
 
     return Container(
@@ -288,22 +381,13 @@ class _PartidaCardState extends State<PartidaCard> {
                   
                   if (item.tipoLinea == tipoLineaProducto) ...[
                     if (productos.isNotEmpty)
-                      DropdownButtonFormField<int?>(
-                        initialValue: item.productoId,
-                        dropdownColor: AppColors.surfaceAlt(context),
-                        style: TextStyle(color: textColor, fontSize: 14.5, fontWeight: FontWeight.w600),
-                        icon: Icon(Icons.keyboard_arrow_down, color: mutedColor),
-                        decoration: cotizacionFieldDecoration('Seleccionar producto…', mutedColor, fillColor).copyWith(
-                          labelText: 'Producto',
-                          labelStyle: TextStyle(color: mutedColor, fontSize: 13),
-                          floatingLabelBehavior: FloatingLabelBehavior.always,
-                          prefixIcon: Icon(Icons.inventory_2_outlined, color: mutedColor, size: 20),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        ),
-                        items: productos
-                            .map((p) => DropdownMenuItem(value: p.id, child: Text(p.nombre, overflow: TextOverflow.ellipsis)))
-                            .toList(),
-                        onChanged: widget.onProductoSeleccionado,
+                      _CampoProducto(
+                        productos: productos,
+                        productoId: item.productoId,
+                        onSeleccionado: widget.onProductoSeleccionado,
+                        textColor: textColor,
+                        mutedColor: mutedColor,
+                        fillColor: fillColor,
                       )
                     else
                       TextField(
@@ -380,15 +464,20 @@ class _PartidaCardState extends State<PartidaCard> {
                   TextField(
                     controller: item.descuentoLinea,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+                    style: TextStyle(color: textColor, fontWeight: FontWeight.w700),
                     onChanged: (_) => widget.onChanged(),
-                    decoration: cotizacionFieldDecoration('% Desc.', mutedColor, fillColor).copyWith(
-                      labelText: 'Descuento',
-                      labelStyle: TextStyle(color: mutedColor, fontSize: 13),
+                    decoration: cotizacionFieldDecoration('0', mutedColor, fillColor).copyWith(
+                      labelText: 'Descuento de partida (%)',
+                      labelStyle: TextStyle(color: AppColors.accentFg(context), fontSize: 13, fontWeight: FontWeight.w600),
                       floatingLabelBehavior: FloatingLabelBehavior.always,
-                      prefixIcon: Icon(Icons.percent_outlined, color: mutedColor, size: 18),
+                      prefixIcon: Icon(Icons.percent_outlined, color: AppColors.accentFg(context), size: 18),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                     ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Solo aplica a esta partida: cada producto puede llevar un % distinto.',
+                    style: TextStyle(fontSize: 11.5, color: mutedColor, fontStyle: FontStyle.italic),
                   ),
                 ],
               ),
@@ -423,8 +512,20 @@ class _PartidaCardState extends State<PartidaCard> {
   }
 }
 
+/// A per-partida discount surfaced in the Resumen — the global discount row
+/// alone hides the ones the advisor applied to each partida/producto.
+class DescuentoLineaResumen {
+  /// Producto name, or "Bombeo"/"Servicios adicionales" for non-product lines.
+  final String etiqueta;
+  final double porcentaje;
+
+  const DescuentoLineaResumen({required this.etiqueta, required this.porcentaje});
+}
+
 /// Client-side estimated totals for the whole cotización. The subtotals come
-/// precomputed from the screen ([sumaPorTipo]/[fleteVacioEstimado]).
+/// precomputed from the screen ([sumaPorTipo]/[fleteVacioEstimado]) — already
+/// net of each partida's own discount — and [porcentajeDescuento] is the extra
+/// global one applied on top of the productos subtotal.
 class ResumenCotizacionCard extends StatelessWidget {
   final double subtotalProductos;
   final double subtotalBombeo;
@@ -432,6 +533,10 @@ class ResumenCotizacionCard extends StatelessWidget {
   final double fleteVacio;
   final double porcentajeDescuento;
   final bool requiereFactura;
+
+  /// Per-partida discounts (>0) to list, so they're visible in the summary and
+  /// not just inside each partida's card.
+  final List<DescuentoLineaResumen> descuentosPorLinea;
 
   /// A percentage (`16` = 16 %), as `Planta.porcentajeIva` comes from the
   /// backend and as the web uses it.
@@ -449,6 +554,7 @@ class ResumenCotizacionCard extends StatelessWidget {
     required this.fleteVacio,
     required this.porcentajeDescuento,
     required this.requiereFactura,
+    this.descuentosPorLinea = const [],
     this.porcentajeIva = 16,
     required this.textColor,
     required this.mutedColor,
@@ -466,7 +572,7 @@ class ResumenCotizacionCard extends StatelessWidget {
     final iva = requiereFactura ? subtotalConDescuento * (porcentajeIva / 100) : 0.0;
     final total = subtotalConDescuento + iva;
 
-    Widget renglon(String label, double valor, {bool negativo = false}) {
+    Widget renglonTexto(String label, String valor) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Row(
@@ -475,13 +581,16 @@ class ResumenCotizacionCard extends StatelessWidget {
               child: Text(label, style: TextStyle(fontSize: 13, color: mutedColor)),
             ),
             Text(
-              '${negativo ? '-' : ''}\$${valor.toStringAsFixed(2)}',
+              valor,
               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: textColor),
             ),
           ],
         ),
       );
     }
+
+    Widget renglon(String label, double valor, {bool negativo = false}) =>
+        renglonTexto(label, '${negativo ? '-' : ''}\$${valor.toStringAsFixed(2)}');
 
     return FieldGroup(
       cardColor: cardColor,
@@ -499,7 +608,17 @@ class ResumenCotizacionCard extends StatelessWidget {
           renglon('Bombeo', subtotalBombeo),
           renglon('Servicios adicionales', subtotalServicios),
           renglon('Flete / Vacío estimado', fleteVacio),
-          if (porcentajeDescuento > 0) renglon('Descuento ($porcentajeDescuento%)', descuento, negativo: true),
+          if (porcentajeDescuento > 0) renglon('Descuento global (${formatoPorcentaje(porcentajeDescuento)}%)', descuento, negativo: true),
+          if (descuentosPorLinea.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Descuento por partida',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: mutedColor),
+            ),
+            const SizedBox(height: 6),
+            for (final d in descuentosPorLinea)
+              renglonTexto(d.etiqueta, '-${formatoPorcentaje(d.porcentaje)}%'),
+          ],
           if (requiereFactura) renglon('IVA (${porcentajeIva.toStringAsFixed(porcentajeIva == porcentajeIva.roundToDouble() ? 0 : 2)}%)', iva),
           const Divider(height: 20),
           Row(

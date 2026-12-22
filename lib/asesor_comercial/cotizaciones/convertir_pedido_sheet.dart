@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../auth/auth_service.dart';
+import '../../catalogo/catalogo_service.dart';
+import '../../catalogo/elemento_constructivo.dart';
+import '../../catalogo/planta.dart';
+import '../../catalogo/producto.dart';
 import '../../comercial/comercial_service.dart';
 import '../../comercial/pedido.dart';
 import '../../finanzas/finanzas_service.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/app_feedback.dart';
 import '../asesor_comercial_service.dart';
+import '../asesor_comercial_widgets.dart';
 import '../pedidos/pedidos_widgets.dart';
 import 'cotizacion.dart';
 
@@ -56,6 +61,13 @@ class _ConvertirPedidoSheetState extends State<ConvertirPedidoSheet> {
   bool _enviando = false;
   String? _error;
 
+  // Best-effort name resolution for the full cotización detail — see
+  // [_cargarNombres]. Empty until (and if) each lookup resolves.
+  List<ClienteContacto> _contactos = const [];
+  List<Producto> _productos = const [];
+  List<Planta> _plantas = const [];
+  List<ElementoConstructivo> _elementos = const [];
+
   static const _iconos = {
     'liquidado': Icons.check_circle_outline,
     'anticipo': Icons.savings_outlined,
@@ -70,6 +82,7 @@ class _ConvertirPedidoSheetState extends State<ConvertirPedidoSheet> {
     final manana = DateUtils.dateOnly(DateTime.now()).add(const Duration(days: 1));
     _fecha = sugerida != null && !sugerida.isBefore(manana) ? sugerida : manana;
     _cargarCreditoCliente();
+    _cargarNombres();
   }
 
   @override
@@ -86,6 +99,61 @@ class _ConvertirPedidoSheetState extends State<ConvertirPedidoSheet> {
       if (!mounted || cliente.diasCredito <= 0) return;
       setState(() => _diasCreditoCliente = cliente.diasCredito);
     } catch (_) {}
+  }
+
+  /// Best-effort: resolves the names the full cotización detail shows
+  /// (contacto, partidas, planta y elemento constructivo) so the advisor
+  /// sees the whole cotización, not just ids. Each lookup fails silently on
+  /// its own — the detail falls back to the raw id.
+  Future<void> _cargarNombres() async {
+    try {
+      final contactos = await ComercialService.contactosCliente(widget.cotizacion.clienteId);
+      if (mounted) setState(() => _contactos = contactos);
+    } catch (_) {}
+    try {
+      final productos = await CatalogoService.productos();
+      if (mounted) setState(() => _productos = productos);
+    } catch (_) {}
+    try {
+      final plantas = await CatalogoService.plantas();
+      if (mounted) setState(() => _plantas = plantas);
+    } catch (_) {}
+    try {
+      final elementos = await CatalogoService.elementosConstructivos();
+      if (mounted) setState(() => _elementos = elementos);
+    } catch (_) {}
+  }
+
+  String? _nombreContacto(int? id) {
+    if (id == null) return null;
+    for (final c in _contactos) {
+      if (c.id == id) return c.nombre;
+    }
+    return null;
+  }
+
+  String? _nombreProducto(int? id) {
+    if (id == null) return null;
+    for (final p in _productos) {
+      if (p.id == id) return p.nombre;
+    }
+    return null;
+  }
+
+  String? _nombrePlanta(int? id) {
+    if (id == null) return null;
+    for (final p in _plantas) {
+      if (p.id == id) return p.nombre;
+    }
+    return null;
+  }
+
+  String? _nombreElemento(int? id) {
+    if (id == null) return null;
+    for (final e in _elementos) {
+      if (e.id == id) return e.nombre;
+    }
+    return null;
   }
 
   /// Like the web, switching condición clears the fields that only apply to
@@ -261,7 +329,17 @@ class _ConvertirPedidoSheetState extends State<ConvertirPedidoSheet> {
               ],
             ),
             const SizedBox(height: 16),
-            _ResumenCotizacion(cotizacion: c, textColor: textColor, mutedColor: mutedColor, fillColor: fillColor),
+            _DetalleCotizacion(
+              cotizacion: c,
+              textColor: textColor,
+              mutedColor: mutedColor,
+              fillColor: fillColor,
+              borderColor: borderColor,
+              contactoNombre: _nombreContacto(c.contactoId),
+              plantaNombre: _nombrePlanta(c.plantaId),
+              elementoNombre: _nombreElemento(c.elementoConstructivoId),
+              nombreProducto: _nombreProducto,
+            ),
             const SizedBox(height: 22),
             _Etiqueta('Fecha programada de entrega', mutedColor),
             const SizedBox(height: 8),
@@ -567,18 +645,32 @@ class _Selector extends StatelessWidget {
   }
 }
 
-/// Cliente, obra, volumen and total of the cotización being converted.
-class _ResumenCotizacion extends StatelessWidget {
+/// Full detail of the cotización being converted — every field the backend
+/// returns, not just cliente/obra/volumen/total, so the advisor can review
+/// the whole quote before turning it into a pedido. Name lookups (contacto,
+/// partidas, planta, elemento constructivo) are best-effort and fall back to
+/// the raw id.
+class _DetalleCotizacion extends StatelessWidget {
   final Cotizacion cotizacion;
   final Color textColor;
   final Color mutedColor;
   final Color fillColor;
+  final Color borderColor;
+  final String? contactoNombre;
+  final String? plantaNombre;
+  final String? elementoNombre;
+  final String? Function(int?) nombreProducto;
 
-  const _ResumenCotizacion({
+  const _DetalleCotizacion({
     required this.cotizacion,
     required this.textColor,
     required this.mutedColor,
     required this.fillColor,
+    required this.borderColor,
+    required this.contactoNombre,
+    required this.plantaNombre,
+    required this.elementoNombre,
+    required this.nombreProducto,
   });
 
   @override
@@ -586,55 +678,161 @@ class _ResumenCotizacion extends StatelessWidget {
     final c = cotizacion;
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: fillColor, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(
+        color: fillColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(c.clienteNombre, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: textColor)),
-          if (c.obraNombre != null) ...[
-            const SizedBox(height: 2),
-            Text(c.obraNombre!, style: TextStyle(fontSize: 13, color: mutedColor)),
-          ],
-          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
-                child: _Dato(etiqueta: 'Volumen', valor: '${c.volumenM3} m³', textColor: textColor, mutedColor: mutedColor),
-              ),
-              Expanded(
-                child: _Dato(
-                  etiqueta: 'Total',
-                  valor: '\$${NumberFormat('#,##0.00', 'es_MX').format(c.montoTotal)}',
-                  textColor: textColor,
-                  mutedColor: mutedColor,
+                child: Text(
+                  c.clienteNombre,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textColor),
                 ),
               ),
+              EstatusChip(estatus: c.estatus),
             ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            c.obraNombre ?? (c.obraId != null ? 'Obra #${c.obraId}' : 'Sin obra específica'),
+            style: TextStyle(fontSize: 13, color: mutedColor),
+          ),
+          const SizedBox(height: 16),
+          _seccion('Cotización'),
+          _renglon('Folio', c.folio),
+          _renglon('Estatus', estatusLabel(c.estatus)),
+          _renglon('Asesor encargado', c.asesorNombre.isEmpty ? 'Sin asignar' : c.asesorNombre),
+          if (c.createdAt != null) _renglon('Creada', _fecha(c.createdAt!)),
+          if (c.cotizacionOrigenId != null) _renglon('Cotización origen', '#${c.cotizacionOrigenId}'),
+          const SizedBox(height: 14),
+          _seccion('Cliente y obra'),
+          _renglon('Cliente', c.clienteNombre),
+          _renglon('Obra', c.obraNombre ?? (c.obraId != null ? 'Obra #${c.obraId}' : 'Sin obra específica')),
+          _renglon(
+            'Contacto',
+            c.contactoId == null ? 'Sin contacto específico' : (contactoNombre ?? 'Contacto #${c.contactoId}'),
+          ),
+          const SizedBox(height: 14),
+          _seccion('Servicio'),
+          _renglon('Tipo de servicio', _o(tipoServicioLabel(c.tipoServicio), 'Sin especificar')),
+          _renglon('Volumen total', '${_num(c.volumenM3)} m³'),
+          _renglon('Planta', c.plantaId == null ? 'Sin planta' : (plantaNombre ?? 'Planta #${c.plantaId}')),
+          _renglon(
+            'Elemento constructivo',
+            c.elementoConstructivoId == null ? 'Sin elemento' : (elementoNombre ?? 'Elemento #${c.elementoConstructivoId}'),
+          ),
+          _renglon('Distancia', c.distanciaKm == null ? 'Sin registrar' : '${_num(c.distanciaKm!)} km'),
+          _renglon('Horario de entrega', _o(c.horarioEntrega, 'Sin especificar')),
+          _renglon('Suministro estimado', _o(c.fechaSuministroEstimada, 'Sin especificar')),
+          const SizedBox(height: 14),
+          _seccion('Partidas'),
+          if (c.productos.isEmpty)
+            Text('Sin partidas', style: TextStyle(fontSize: 13, color: mutedColor))
+          else
+            for (var i = 0; i < c.productos.length; i++) ...[
+              if (i > 0) const Divider(height: 20),
+              _partida(c.productos[i]),
+            ],
+          const SizedBox(height: 14),
+          _seccion('Precios'),
+          _renglon('Precio unitario', '\$${_money(c.precioUnitario)}'),
+          if (c.porcentajeDescuento > 0) ...[
+            _renglon('Descuento', '${_num(c.porcentajeDescuento)}%'),
+            _renglon('Precio con descuento', '\$${_money(c.precioUnitarioConDescuento)}'),
+          ],
+          if (c.subtotal != null) _renglon('Subtotal', '\$${_money(c.subtotal!)}'),
+          if (c.iva != null)
+            _renglon(
+              'IVA',
+              c.porcentajeIva != null ? '\$${_money(c.iva!)} (${_num(c.porcentajeIva!)}%)' : '\$${_money(c.iva!)}',
+            ),
+          _renglon('Total', '\$${_money(c.montoTotal)}', fuerte: true),
+          const SizedBox(height: 14),
+          _seccion('Pago'),
+          _renglon('Forma de pago', _o(formaPagoLabel(c.formaPago), 'Sin especificar')),
+          _renglon('Requiere factura', c.requiereFactura ? 'Sí' : 'No'),
+          const SizedBox(height: 14),
+          _seccion('Observaciones'),
+          Text(
+            _o(c.observaciones, 'Sin observaciones'),
+            style: TextStyle(fontSize: 13, color: textColor),
           ),
         ],
       ),
     );
   }
-}
 
-class _Dato extends StatelessWidget {
-  final String etiqueta;
-  final String valor;
-  final Color textColor;
-  final Color mutedColor;
+  Widget _seccion(String titulo) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(
+      titulo.toUpperCase(),
+      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: mutedColor),
+    ),
+  );
 
-  const _Dato({required this.etiqueta, required this.valor, required this.textColor, required this.mutedColor});
+  Widget _renglon(String label, String valor, {bool fuerte = false}) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Text(label, style: TextStyle(fontSize: 13, color: mutedColor))),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            valor,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: fuerte ? FontWeight.w800 : FontWeight.w600,
+              color: textColor,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _partida(CotizacionItem item) {
+    final nombre = nombreProducto(item.productoId);
+    final subtitulo = nombre ?? item.descripcion;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(etiqueta, style: TextStyle(fontSize: 12, color: mutedColor)),
-        const SizedBox(height: 2),
-        Text(valor, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: textColor)),
+        Text(
+          tipoLineaLabel(item.tipoLinea),
+          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: textColor),
+        ),
+        if (subtitulo != null && subtitulo.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(subtitulo, style: TextStyle(fontSize: 12.5, color: mutedColor)),
+        ],
+        const SizedBox(height: 6),
+        if (item.volumenM3 != null) _renglon('Volumen', '${_num(item.volumenM3!)} m³'),
+        _renglon('Precio unitario', '\$${_money(item.precioUnitario)}'),
+        if (item.porcentajeDescuentoLinea != null && item.porcentajeDescuentoLinea! > 0)
+          _renglon('Descuento', '${_num(item.porcentajeDescuentoLinea!)}%'),
+        if (item.precioTotal != null) _renglon('Precio total', '\$${_money(item.precioTotal!)}'),
       ],
     );
+  }
+
+  /// Falls back to [placeholder] for null/blank values.
+  static String _o(String? valor, String placeholder) =>
+      (valor == null || valor.isEmpty) ? placeholder : valor;
+
+  static String _money(double valor) => NumberFormat('#,##0.00', 'es_MX').format(valor);
+
+  static String _num(double valor) => NumberFormat('#,##0.##', 'es_MX').format(valor);
+
+  static String _fecha(String iso) {
+    final parsed = DateTime.tryParse(iso);
+    if (parsed == null) return iso;
+    return DateFormat("d 'de' MMMM 'de' y", 'es').format(parsed);
   }
 }
 

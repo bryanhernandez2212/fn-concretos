@@ -8,7 +8,7 @@ import '../asesor_comercial_service.dart';
 import '../asesor_comercial_widgets.dart';
 import 'cotizacion.dart';
 import 'cotizacion_detail_screen.dart';
-import 'cotizacion_form_screen.dart';
+import 'nueva_cotizacion_screen.dart';
 
 const _accentYellow = AppColors.accent;
 
@@ -56,7 +56,7 @@ class _CotizacionesScreenState extends State<CotizacionesScreen> {
 
   Future<void> _nuevaCotizacion() async {
     final creada = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (context) => const CotizacionFormScreen()),
+      MaterialPageRoute(builder: (context) => const NuevaCotizacionScreen()),
     );
     if (creada == true) _refresh();
   }
