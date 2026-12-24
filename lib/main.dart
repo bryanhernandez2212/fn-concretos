@@ -9,6 +9,7 @@ import 'deliveries/navegacion/navigation_live_update.dart';
 import 'notifications/notificaciones_screen.dart';
 import 'notifications/onesignal_service.dart';
 import 'offline/sincronizador_offline.dart';
+import 'updates/app_update_manager.dart';
 import 'widgets/connectivity_banner.dart';
 
 final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.dark);
@@ -28,7 +29,16 @@ void main() async {
   // as connectivity returns (see `offline/sincronizador_offline.dart`).
   await SincronizadorOffline.init();
   await OneSignalService.initialize();
-  OneSignalService.registerClickListener(_handleNotificationClick);
+  // Un push con `data.tipo == 'actualizacion_app'` (el aviso que manda el
+  // backend al publicar una versión) muestra el diálogo del actualizador en
+  // vez de abrir la bandeja; el resto de notificaciones siguen intactas.
+  OneSignalService.registerClickListener(
+    _handleNotificationClick,
+    onAppUpdate: AppUpdateManager.alRecibirAvisoDeActualizacion,
+  );
+  // Actualizador in-app: consulta al iniciar y al volver a primer plano (ver
+  // lib/updates/). No-op fuera de Android.
+  await AppUpdateManager.init(navigatorKey: navigatorKey);
   // Warm-resume case for the Android Live Update notification (see
   // NavigationLiveUpdate) — the app was already running, so MainActivity
   // pushes this straight away via onNewIntent rather than Dart having to

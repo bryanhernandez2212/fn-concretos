@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+import '../updates/app_update_manager.dart';
 import 'auth_service.dart';
 import 'biometria/biometric_lock_screen.dart';
 import 'login/login_screen.dart';
@@ -59,6 +60,10 @@ class _SplashScreenState extends State<SplashScreen> {
     Navigator.of(
       context,
     ).pushReplacement(MaterialPageRoute(builder: (context) => destination));
+    // Ya no hay splash: el actualizador puede mostrar su diálogo sin que este
+    // `pushReplacement` lo descarte (reemplaza la ruta superior, que sería el
+    // diálogo). Ver `updates/app_update_manager.dart`.
+    AppUpdateManager.marcarAppLista();
   }
 
   @override

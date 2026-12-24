@@ -105,9 +105,23 @@ class OneSignalService {
   /// `NotificacionesScreen` already does for the in-app list, rather than
   /// guessing. Call once from `main()`, right after [initialize] and before
   /// `runApp`, so a cold start via notification tap isn't missed.
-  static void registerClickListener(void Function(String? referenciaTipo, String? referenciaId) onClick) {
+  ///
+  /// [onAppUpdate] (opcional) intercepta los push cuyo `data.tipo` es
+  /// `actualizacion_app` — el aviso que manda el backend al publicar una
+  /// nueva versión (ver `lib/updates/`) — y, en ese caso, **no** invoca
+  /// [onClick], para no abrir la bandeja de notificaciones a la vez que el
+  /// diálogo de actualización. El resto de notificaciones siguen llegando a
+  /// [onClick] con normalidad.
+  static void registerClickListener(
+    void Function(String? referenciaTipo, String? referenciaId) onClick, {
+    void Function()? onAppUpdate,
+  }) {
     OneSignal.Notifications.addClickListener((event) {
       final data = event.notification.additionalData;
+      if (onAppUpdate != null && data?['tipo']?.toString() == 'actualizacion_app') {
+        onAppUpdate();
+        return;
+      }
       onClick(data?['referenciaTipo'] as String?, data?['referenciaId']?.toString());
     });
   }

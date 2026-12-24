@@ -9,7 +9,10 @@ import '../auth/auth_service.dart';
 import '../auth/biometria/biometric_service.dart';
 import '../auth/login/login_screen.dart';
 import '../config/mapa_preferencias.dart';
+import '../config/connectivity_service.dart';
 import '../operaciones/operaciones_service.dart';
+import '../updates/app_update_manager.dart';
+import '../updates/app_update_service.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/evidencia_viewer_screen.dart';
@@ -50,11 +53,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _biometriaDisponible = false;
   bool _cambiandoBiometria = false;
 
+  VersionInstalada? _versionInstalada;
+  bool _buscandoActualizacion = false;
+
   @override
   void initState() {
     super.initState();
     _cargarEmpleado();
     _verificarBiometria();
+    _cargarVersion();
+  }
+
+  /// Solo Android: la versión instalada se lee del canal nativo del
+  /// actualizador (`lib/updates/`), que no existe en iOS.
+  Future<void> _cargarVersion() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final version = await AppUpdateService.versionInstalada();
+      if (mounted) setState(() => _versionInstalada = version);
+    } catch (_) {
+      // Best-effort: sin versión el perfil muestra '—'.
+    }
+  }
+
+  Future<void> _buscarActualizaciones() async {
+    if (_buscandoActualizacion) return;
+    setState(() => _buscandoActualizacion = true);
+    try {
+      final mostro = await AppUpdateManager.buscarAhora();
+      if (!mounted || mostro) return;
+      AppSnack.info(
+        context,
+        ConnectivityService.hasInternet
+            ? 'Ya tienes la última versión disponible'
+            : 'Sin conexión a internet',
+      );
+    } finally {
+      if (mounted) setState(() => _buscandoActualizacion = false);
+    }
   }
 
   Future<void> _verificarBiometria() async {
@@ -311,6 +347,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
         // Soporte
         const SupportSettingsGroup(),
+        const SizedBox(height: 20),
+
+        // Aplicación
+        AppInfoSettingsGroup(
+          versionLabel: _versionInstalada == null
+              ? null
+              : '${_versionInstalada!.versionName} (${_versionInstalada!.versionCode})',
+          buscandoActualizacion: _buscandoActualizacion,
+          onBuscarActualizacion: Platform.isAndroid
+              ? _buscarActualizaciones
+              : null,
+        ),
         const SizedBox(height: 28),
 
         // Cerrar sesión

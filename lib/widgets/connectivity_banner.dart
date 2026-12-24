@@ -56,7 +56,9 @@ class _ConnectivityBannerOverlayState extends State<ConnectivityBannerOverlay> {
         _showRestored = true;
         _dismissedWhileOffline = false;
       });
-      _restoredTimer = Timer(const Duration(milliseconds: 2500), () {
+      // Confirmación de reconexión: se mantiene ~3 s y luego se oculta sola.
+      // Sin conexión, el aviso rojo se queda fijo (no usa este temporizador).
+      _restoredTimer = Timer(const Duration(seconds: 3), () {
         if (mounted) setState(() => _showRestored = false);
       });
     }
@@ -285,97 +287,148 @@ class ConnectivityStatusPill extends StatelessWidget {
   }
 }
 
-/// Slim persistent top status strip showing live internet state (online or
-/// offline) so the user always knows whether the app has connectivity.
-class ConnectivityStatusBar extends StatelessWidget {
+/// Slim top status strip showing live internet state. When online it appears
+/// for a few seconds ([_onlineVisibleDuration]) as a confirmation and then
+/// hides so it doesn't clutter the UI; while offline it stays pinned so the
+/// user always knows why network actions are unavailable.
+class ConnectivityStatusBar extends StatefulWidget {
   const ConnectivityStatusBar({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: ConnectivityService.isOnline,
-      builder: (context, online, _) {
-        final color = online ? AppColors.success : AppColors.error;
-        final textColor = AppColors.text(context);
+  State<ConnectivityStatusBar> createState() => _ConnectivityStatusBarState();
+}
 
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
-          child: Material(
-            color: color.withValues(alpha: online ? 0.1 : 0.16),
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              onTap: ConnectivityService.verificarAhora,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
+class _ConnectivityStatusBarState extends State<ConnectivityStatusBar> {
+  /// How long the "connected" confirmation stays visible before auto-hiding.
+  static const _onlineVisibleDuration = Duration(seconds: 3);
+
+  bool _online = ConnectivityService.isOnline.value;
+  bool _visible = ConnectivityService.isOnline.value;
+  Timer? _hideTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    ConnectivityService.isOnline.addListener(_onConnectivityChanged);
+    // Al abrir la app en línea, la confirmación se muestra solo unos segundos.
+    if (_online) _scheduleHide();
+  }
+
+  @override
+  void dispose() {
+    ConnectivityService.isOnline.removeListener(_onConnectivityChanged);
+    _hideTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onConnectivityChanged() {
+    final nextOnline = ConnectivityService.isOnline.value;
+    if (nextOnline == _online) return;
+    _hideTimer?.cancel();
+    setState(() {
+      _online = nextOnline;
+      _visible = true;
+    });
+    // En línea se oculta sola; sin conexión se queda fija.
+    if (_online) _scheduleHide();
+  }
+
+  void _scheduleHide() {
+    _hideTimer = Timer(_onlineVisibleDuration, () {
+      if (mounted) setState(() => _visible = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _online ? AppColors.success : AppColors.error;
+    final textColor = AppColors.text(context);
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      alignment: Alignment.topCenter,
+      child: !_visible
+          ? const SizedBox(width: double.infinity)
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+              child: Material(
+                color: color.withValues(alpha: _online ? 0.1 : 0.16),
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  onTap: ConnectivityService.verificarAhora,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: color.withValues(alpha: online ? 0.35 : 0.55),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: color,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: color.withValues(alpha: _online ? 0.35 : 0.55),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      online ? Icons.wifi_rounded : Icons.wifi_off_rounded,
-                      size: 15,
-                      color: color,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        online
-                            ? 'Conectado a internet'
-                            : 'Sin conexión a internet',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: online ? textColor : color,
-                        ),
-                      ),
-                    ),
-                    ValueListenableBuilder<bool>(
-                      valueListenable: ConnectivityService.checking,
-                      builder: (_, checking, _) {
-                        if (checking) {
-                          return SizedBox(
-                            width: 13,
-                            height: 13,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.8,
-                              color: color,
-                            ),
-                          );
-                        }
-                        return Text(
-                          online ? 'En línea' : 'Reintentar',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
                             color: color,
                           ),
-                        );
-                      },
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          _online
+                              ? Icons.wifi_rounded
+                              : Icons.wifi_off_rounded,
+                          size: 15,
+                          color: color,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _online
+                                ? 'Conectado a internet'
+                                : 'Sin conexión a internet',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: _online ? textColor : color,
+                            ),
+                          ),
+                        ),
+                        ValueListenableBuilder<bool>(
+                          valueListenable: ConnectivityService.checking,
+                          builder: (_, checking, _) {
+                            if (checking) {
+                              return SizedBox(
+                                width: 13,
+                                height: 13,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                  color: color,
+                                ),
+                              );
+                            }
+                            return Text(
+                              _online ? 'En línea' : 'Reintentar',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: color,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        );
-      },
     );
   }
 }

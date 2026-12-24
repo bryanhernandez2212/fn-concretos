@@ -8,9 +8,8 @@ const _accentYellow = AppColors.accent;
 /// whether the code was verified successfully.
 Future<bool> showMfaVerificationDialog(
   BuildContext context,
-  String challengeToken, {
-  bool rememberSession = false,
-}) async {
+  String challengeToken,
+) async {
   final codeController = TextEditingController();
   String? dialogError;
 
@@ -59,7 +58,6 @@ Future<bool> showMfaVerificationDialog(
                     await AuthService.verifyMfa(
                       challengeToken,
                       codeController.text.trim(),
-                      rememberSession: rememberSession,
                     );
                     if (!context.mounted) return;
                     Navigator.of(context).pop(true);

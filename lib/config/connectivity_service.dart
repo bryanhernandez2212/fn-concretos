@@ -70,11 +70,20 @@ class ConnectivityService with WidgetsBindingObserver {
 
   static Future<bool> _runProbe() async {
     checking.value = true;
-    final online = await _probeReachability();
+    bool online;
+    try {
+      online = await _probeReachability();
+    } catch (_) {
+      online = false;
+    }
     if (isOnline.value != online) {
       isOnline.value = online;
-      _scheduleNext();
     }
+    // Reprogramar SIEMPRE, aunque el estado no haya cambiado: el temporizador
+    // anterior ya se consumió, y sin esto el monitoreo periódico se detendría
+    // tras el primer par de sondeos, dejando la app marcada como "sin
+    // conexión" para siempre aunque el internet vuelva.
+    _scheduleNext();
     return online;
   }
 
@@ -83,7 +92,12 @@ class ConnectivityService with WidgetsBindingObserver {
     var remaining = 3;
 
     Future<void> probe(Future<bool> Function() check) async {
-      final ok = await check();
+      bool ok;
+      try {
+        ok = await check();
+      } catch (_) {
+        ok = false;
+      }
       if (ok && !completer.isCompleted) {
         completer.complete(true);
         return;
@@ -97,7 +111,13 @@ class ConnectivityService with WidgetsBindingObserver {
     unawaited(probe(() => _canConnectHost('fnconcretos.app', 443)));
     unawaited(probe(() => _canConnectIp('1.1.1.1', 53)));
     unawaited(probe(() => _canConnectIp('8.8.8.8', 53)));
-    return completer.future;
+    // Red de seguridad: si un sondeo se quedara colgado (red a medio caer, etc.)
+    // no debe bloquear el ciclo — de lo contrario `checking` se atascaría y no
+    // se volvería a sondear nunca.
+    return completer.future.timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => false,
+    );
   }
 
   static Future<bool> _canConnectHost(String host, int port) async {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rutas que el FileProvider de la app puede exponer como content://.
+     El APK del actualizador in-app se descarga con path_provider a
+     getTemporaryDirectory(), que en Android es el directorio de caché de la
+     app — de ahí que se declare cache-path. Ver AppUpdateInstaller.kt y
+     lib/updates/app_update_service.dart. -->
+<paths>
+    <cache-path name="update_apk" path="." />
+</paths>

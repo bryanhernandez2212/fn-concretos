@@ -87,19 +87,19 @@ class AuthService {
   /// id and backend notifications would never find this device.
   static int? usuarioId;
 
-  /// Whether the current session's refresh token should be persisted to
-  /// secure storage (i.e. whether the "Recordar sesión" checkbox was on at
-  /// login) — set on [login]/[verifyMfa]/[restoreSession] and consulted by
-  /// every subsequent [_setTokens] call, including background renewals from
-  /// [_ensureFreshToken], so the choice sticks for the whole session.
-  static bool _rememberSession = false;
-
   /// Whether Face ID/Touch ID quick login (see `auth/biometria/biometric_service.dart`
   /// and `auth/biometria/biometric_lock_screen.dart`) is turned on for this device.
   /// Only meaningful alongside a persisted refresh token — [restoreSession]
   /// is what loads this from storage, and only after successfully resuming
   /// a session, since there'd be nothing for it to gate otherwise.
   static bool biometricHabilitado = false;
+
+  /// Bumped whenever the session is dropped ([logout]/[_clearSession]). An
+  /// in-flight `/auth/refresh` captures it before awaiting and compares after:
+  /// without this, a refresh that lands right after "Cerrar sesión" would write
+  /// fresh tokens back into secure storage and the app would silently log back
+  /// in on the next launch.
+  static int _generacionSesion = 0;
 
   static bool get isLoggedIn => accessToken != null;
 
@@ -113,11 +113,10 @@ class AuthService {
 
   /// Logs in and, on success, populates [username]/[rol]/[permisos] from
   /// `/auth/me`. Throws [MfaRequiredException] if the account needs a TOTP
-  /// code — call [verifyMfa] with it to finish. [rememberSession] controls
-  /// whether the refresh token gets persisted so [restoreSession] can pick
-  /// it up on a future launch.
-  static Future<void> login(String user, String password, {bool rememberSession = false}) async {
-    _rememberSession = rememberSession;
+  /// code — call [verifyMfa] with it to finish. The refresh token is always
+  /// persisted, so [restoreSession] can resume the session on the next launch
+  /// without asking the user to log in again; [logout] is the only way to end it.
+  static Future<void> login(String user, String password) async {
     final data = await _post('/auth/login', {'user': user, 'password': password});
 
     if (data['mfaRequired'] == true) {
@@ -133,8 +132,7 @@ class AuthService {
   }
 
   /// Completes a login that was paused by [MfaRequiredException].
-  static Future<void> verifyMfa(String challengeToken, String code, {bool rememberSession = false}) async {
-    _rememberSession = rememberSession;
+  static Future<void> verifyMfa(String challengeToken, String code) async {
     final data = await _post('/auth/mfa/verify', {
       'challengeToken': challengeToken,
       'code': code,
@@ -153,7 +151,6 @@ class AuthService {
     if (storedRefreshToken == null) return false;
 
     try {
-      _rememberSession = true;
       final data = await _post('/auth/refresh', {'refreshToken': storedRefreshToken});
       await _setTokens(data);
       await _fetchMe();
@@ -168,14 +165,10 @@ class AuthService {
   }
 
   /// Turns on Face ID/Touch ID quick login. Requires an active session with
-  /// a refresh token — implicitly also turns on persistent "remember
-  /// session" storage (there'd be nothing for biometrics to unlock on next
-  /// launch otherwise), even if the original login didn't check "Recordar
-  /// sesión".
+  /// a refresh token.
   static Future<void> habilitarBiometria() async {
     final token = refreshToken;
     if (token == null) throw AuthException('No hay una sesión activa para vincular');
-    _rememberSession = true;
     await _storage.write(key: _refreshTokenKey, value: token);
     await _storage.write(key: _biometricEnabledKey, value: 'true');
     biometricHabilitado = true;
@@ -242,20 +235,28 @@ class AuthService {
 
     if (token == null || refresh == null) return;
     try {
-      await http.post(
-        Uri.parse('$_baseUrl/auth/logout'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({'refreshToken': refresh}),
-      );
+      // Con timeout: con el servidor inalcanzable el cliente compartido no
+      // corta solo, y el cierre se quedaría colgado en pantalla aunque la
+      // sesión local ya esté borrada.
+      await http
+          .post(
+            Uri.parse('$_baseUrl/auth/logout'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({'refreshToken': refresh}),
+          )
+          .timeout(const Duration(seconds: 8));
     } catch (_) {
       // Best-effort: the local session is already cleared above.
     }
   }
 
   static void _clearSession() {
+    // Cualquier refresh que esté en vuelo queda invalidado con esto — ver
+    // [_generacionSesion].
+    _generacionSesion++;
     accessToken = null;
     refreshToken = null;
     _accessTokenExpiresAt = null;
@@ -266,7 +267,6 @@ class AuthService {
     idEmpleado = null;
     usuarioId = null;
     mfaHabilitado = false;
-    _rememberSession = false;
     biometricHabilitado = false;
   }
 
@@ -285,12 +285,11 @@ class AuthService {
 
     // The refresh token rotates on every use (including background renewals
     // from _ensureFreshToken), so re-persist it here rather than only at
-    // login — but only if the user opted into "Recordar sesión"; otherwise
-    // make sure nothing lingers from a previous remembered session.
-    // Best-effort: a secure-storage hiccup shouldn't break the actual auth
-    // flow, just mean the session isn't remembered next launch.
+    // login — the session stays alive across launches until [logout] erases
+    // it. Best-effort: a secure-storage hiccup shouldn't break the actual auth
+    // flow, just mean the session isn't resumed next launch.
     try {
-      if (refreshToken == null || !_rememberSession) {
+      if (refreshToken == null) {
         await _storage.delete(key: _refreshTokenKey);
       } else {
         await _storage.write(key: _refreshTokenKey, value: refreshToken!);
@@ -314,7 +313,11 @@ class AuthService {
     // same (soon invalid) refresh token.
     final inFlight = _refreshInFlight ??= () async {
       try {
+        // Si en medio del refresh el usuario cierra sesión, descartamos la
+        // respuesta: sin esto volvería a escribir tokens ya invalidados.
+        final generacion = _generacionSesion;
         final data = await _post('/auth/refresh', {'refreshToken': refreshToken});
+        if (generacion != _generacionSesion) return;
         await _setTokens(data);
       } finally {
         _refreshInFlight = null;

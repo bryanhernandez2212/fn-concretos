@@ -57,7 +57,6 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   bool _obscureText = true;
   bool _submitting = false;
-  bool _rememberSession = false;
   String? _errorText;
   final _userController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -79,17 +78,12 @@ class _LoginScreenState extends State<LoginScreen> {
       await AuthService.login(
         _userController.text.trim(),
         _passwordController.text,
-        rememberSession: _rememberSession,
       );
       if (!mounted) return;
       _navigateAfterLogin();
       return;
     } on MfaRequiredException catch (e) {
-      final verified = await showMfaVerificationDialog(
-        context,
-        e.challengeToken,
-        rememberSession: _rememberSession,
-      );
+      final verified = await showMfaVerificationDialog(context, e.challengeToken);
       if (verified && mounted) {
         _navigateAfterLogin();
         return;
@@ -348,43 +342,26 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 8.0),
 
-                // Recordar sesión
-                InkWell(
-                  borderRadius: BorderRadius.circular(6.0),
-                  onTap: () =>
-                      setState(() => _rememberSession = !_rememberSession),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2.0),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: Checkbox(
-                            value: _rememberSession,
-                            onChanged: (value) => setState(
-                              () => _rememberSession = value ?? false,
-                            ),
-                            activeColor: AppColors.accent,
-                            checkColor: Colors.black,
-                            side: const BorderSide(color: Colors.white54),
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                          ),
-                        ),
-                        const SizedBox(width: 8.0),
-                        const Text(
-                          'Recordar sesión',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
+                // La sesión se conserva automáticamente (ver AuthService), así
+                // que no hay casilla que marcar: se informa al usuario.
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.lock_outline,
+                      color: Colors.white38,
+                      size: 15.0,
                     ),
-                  ),
+                    const SizedBox(width: 8.0),
+                    const Text(
+                      'Tu sesión se mantiene activa en este dispositivo',
+                      style: TextStyle(
+                        color: Colors.white54,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
 
                 // Error text

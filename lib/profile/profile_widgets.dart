@@ -480,6 +480,59 @@ class SupportSettingsGroup extends StatelessWidget {
   }
 }
 
+/// "Aplicación" group: versión instalada y chequeo manual de actualizaciones.
+/// [onBuscarActualizacion] es `null` fuera de Android (la instalación de APK
+/// solo existe ahí, ver `lib/updates/`).
+class AppInfoSettingsGroup extends StatelessWidget {
+  final String? versionLabel;
+  final bool buscandoActualizacion;
+  final VoidCallback? onBuscarActualizacion;
+
+  const AppInfoSettingsGroup({
+    super.key,
+    required this.versionLabel,
+    required this.buscandoActualizacion,
+    this.onBuscarActualizacion,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final onCardMuted = isDark
+        ? Colors.white.withValues(alpha: 0.6)
+        : Colors.black.withValues(alpha: 0.55);
+    final onBuscar = onBuscarActualizacion;
+
+    return SettingsGroup(
+      children: [
+        SettingsTile(
+          icon: Icons.info_outline,
+          iconColor: onCardMuted,
+          title: 'Versión de la aplicación',
+          trailing: SettingsValueText(versionLabel ?? '—'),
+        ),
+        if (onBuscar != null)
+          SettingsTile(
+            icon: Icons.system_update_alt_rounded,
+            iconColor: onCardMuted,
+            title: 'Buscar actualizaciones',
+            trailing: buscandoActualizacion
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: onCardMuted,
+                    ),
+                  )
+                : Icon(Icons.chevron_right, color: onCardMuted),
+            onTap: buscandoActualizacion ? null : onBuscar,
+          ),
+      ],
+    );
+  }
+}
+
 class SolutionWs extends StatelessWidget {
   const SolutionWs({super.key});
 

@@ -17,6 +17,11 @@ class MainActivity : FlutterFragmentActivity() {
     private val liveUpdateChannel = "fn_concretos/navigation_live_update"
     private var channel: MethodChannel? = null
 
+    // Backs lib/updates/app_update_service.dart: instalar un APK descargado
+    // (fuera de Google Play) solo es posible desde el lado nativo — ver
+    // AppUpdateInstaller.kt.
+    private val appUpdateChannel = "fn_concretos/app_update"
+
     // Set from the launch Intent in configureFlutterEngine (cold start) and
     // consumed once by Dart's "consumeLaunchRemisionId" query — see
     // EXTRA_REMISION_ID below for why this exists at all.
@@ -73,6 +78,34 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Actualizador in-app (lib/updates/): leer la versión instalada,
+        // gestionar el permiso de origen desconocido y lanzar el instalador
+        // nativo. Ver AppUpdateInstaller.kt.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, appUpdateChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInstalledVersion" -> {
+                        result.success(AppUpdateInstaller.installedVersion(applicationContext))
+                    }
+                    "canRequestPackageInstalls" -> {
+                        result.success(AppUpdateInstaller.canRequestPackageInstalls(applicationContext))
+                    }
+                    "openInstallSettings" -> {
+                        AppUpdateInstaller.openInstallSettings(applicationContext)
+                        result.success(null)
+                    }
+                    "installApk" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.success(false)
+                        } else {
+                            result.success(AppUpdateInstaller.install(applicationContext, path))
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
 
         // Cold start: this Activity instance was just created, possibly by
         // tapping the Live Update notification — capture that now, since
